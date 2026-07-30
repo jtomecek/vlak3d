@@ -62,12 +62,23 @@ func tick() -> void:
 	if not _turn_queue.is_empty():
 		heading = TrainSim.rotated(heading, _turn_queue.pop_front())
 	var next := segments[0] + heading
-	if _is_wall(next):
+	if _is_wall(next) or (next == gate and not gate_open):
 		phase = Phase.CRASHED
 		return
 	# Tail cell is vacated this tick, so exclude it from the body check.
 	if segments.slice(0, segments.size() - 1).has(next):
 		phase = Phase.CRASHED
 		return
+	if next == gate and gate_open:
+		segments.push_front(next)
+		phase = Phase.COMPLETE
+		return
+	var grew := items.has(next)
+	if grew:
+		segment_items.append(items[next])
+		items.erase(next)
+		if items.is_empty():
+			gate_open = true
 	segments.push_front(next)
-	segments.pop_back()
+	if not grew:
+		segments.pop_back()
