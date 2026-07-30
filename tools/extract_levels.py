@@ -25,20 +25,26 @@ def parse_solution(macro: str) -> str:
 
 def build_level(scene: dict) -> dict:
     walls, items = [], []
-    start = gate = None
+    starts, gates = [], []
     for y, row in enumerate(scene["rows"]):
         for x, ch in enumerate(row):
             if ch == "#":
                 walls.append([x, y])
             elif ch == "$":
-                start = [x, y]
+                starts.append([x, y])
             elif ch == "@":
-                gate = [x, y]
+                gates.append([x, y])
             elif "A" <= ch <= "S":
                 items.append([x, y, ch])
     label = scene["label"]
-    if start is None or gate is None:
-        raise SystemExit(f"scene {label}: missing train or gate")
+    # The format guarantees exactly one train and one gate. Assert it rather
+    # than taking the last one seen: a second '$' would otherwise silently
+    # yield a valid-looking level with the wrong start position.
+    if len(starts) != 1:
+        raise SystemExit(f"scene {label}: expected exactly 1 train, found {len(starts)}")
+    if len(gates) != 1:
+        raise SystemExit(f"scene {label}: expected exactly 1 gate, found {len(gates)}")
+    start, gate = starts[0], gates[0]
     if not items:
         raise SystemExit(f"scene {label}: no items")
     solution = parse_solution(scene["macro"])
@@ -67,6 +73,8 @@ def parse_scn(text: str) -> list:
             if len(rows) == GRID_H:
                 if label is None:
                     raise SystemExit(f"scene ending with password {password!r} has no '; N:' label")
+                if not password:
+                    raise SystemExit(f"scene {label}: no password line")
                 scenes.append(
                     {"rows": rows, "password": password, "macro": macro, "label": label}
                 )
@@ -74,6 +82,10 @@ def parse_scn(text: str) -> list:
         elif stripped.startswith("!"):
             macro += stripped[1:].strip()
         elif PASSWORD_RE.match(stripped):
+            if password:
+                raise SystemExit(
+                    f"scene {label}: second password line {stripped!r} (already had {password!r})"
+                )
             password = stripped
         else:
             m = LABEL_RE.match(stripped)
