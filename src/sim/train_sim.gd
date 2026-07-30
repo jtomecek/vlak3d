@@ -4,6 +4,9 @@ extends RefCounted
 enum Phase { RUNNING, CRASHED, COMPLETE }
 
 const TICK_SECONDS := 0.165
+const TURN_LEFT := -1
+const TURN_RIGHT := 1
+const MAX_QUEUE := 2
 
 var walls := {}
 var items := {}
@@ -15,6 +18,8 @@ var segment_items: Array[String] = []
 var heading := Vector2i.RIGHT
 var phase: int = Phase.RUNNING
 
+var _turn_queue: Array[int] = []
+
 
 func load_level(ld: LevelData) -> void:
 	walls = ld.walls.duplicate()
@@ -25,6 +30,20 @@ func load_level(ld: LevelData) -> void:
 	segment_items = []
 	heading = ld.heading
 	phase = Phase.RUNNING
+	_turn_queue = []
+
+
+func queue_turn(turn: int) -> void:
+	if phase != Phase.RUNNING:
+		return
+	if _turn_queue.size() < MAX_QUEUE:
+		_turn_queue.append(turn)
+
+
+static func rotated(dir: Vector2i, turn: int) -> Vector2i:
+	if turn == TURN_RIGHT:
+		return Vector2i(-dir.y, dir.x)
+	return Vector2i(dir.y, -dir.x)
 
 
 func remaining_items() -> int:
@@ -40,6 +59,8 @@ func _is_wall(c: Vector2i) -> bool:
 func tick() -> void:
 	if phase != Phase.RUNNING:
 		return
+	if not _turn_queue.is_empty():
+		heading = TrainSim.rotated(heading, _turn_queue.pop_front())
 	var next := segments[0] + heading
 	if _is_wall(next):
 		phase = Phase.CRASHED
