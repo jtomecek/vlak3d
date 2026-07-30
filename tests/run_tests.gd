@@ -15,7 +15,7 @@ func _init() -> void:
 		for m in script.get_script_method_list():
 			if not m.name.begins_with("test_"):
 				continue
-			var case = script.new()
+			var case: TestCase = script.new()
 			case.call(m.name)
 			total_checks += case.checks
 			for f in case.failures:
