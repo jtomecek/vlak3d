@@ -42,6 +42,37 @@ func test_tick_alpha_stays_within_unit_range() -> void:
 	g.free()
 
 
+func test_tick_alpha_tracks_fractional_progress_through_a_tick() -> void:
+	# The clampf() in _process guarantees the 0..1 range structurally, but says
+	# nothing about whether the accumulator maths inside actually produces the
+	# fraction of a tick elapsed. Pin that meaning directly.
+	var g := _game()
+	g._process(Game.START_DELAY + TrainSim.TICK_SECONDS + EPS)
+	assert_true(g.tick_alpha < 0.05, "just after a tick boundary alpha should be near 0, got %f" % g.tick_alpha)
+
+	var prev := g.tick_alpha
+	g._process(TrainSim.TICK_SECONDS * 0.5)
+	assert_true(absf(g.tick_alpha - 0.5) < 0.05,
+			"advancing half a tick should read ~0.5, got %f" % g.tick_alpha)
+	assert_true(g.tick_alpha > prev, "alpha must progress monotonically within a tick")
+
+	prev = g.tick_alpha
+	g._process(TrainSim.TICK_SECONDS * 0.3)
+	assert_true(absf(g.tick_alpha - 0.8) < 0.05,
+			"advancing 0.3 more of a tick should read ~0.8, got %f" % g.tick_alpha)
+	assert_true(g.tick_alpha > prev, "alpha must keep progressing monotonically within a tick")
+
+	# Advancing past the tick boundary (0.8 + 0.5 = 1.3 ticks) fires the next
+	# tick and the accumulator's remainder (~0.3 of a tick) is what is left,
+	# so alpha must drop back down rather than keep climbing toward 1.
+	prev = g.tick_alpha
+	g._process(TrainSim.TICK_SECONDS * 0.5)
+	assert_true(absf(g.tick_alpha - 0.3) < 0.05,
+			"alpha should drop back to ~0.3 after the next tick fires, got %f" % g.tick_alpha)
+	assert_true(g.tick_alpha < prev, "alpha should drop back after the next tick fires")
+	g.free()
+
+
 func test_prev_segments_is_a_snapshot_not_an_alias() -> void:
 	# If prev_segments aliased the live array, both reads would show the same
 	# cell and the camera would interpolate from a position to itself.

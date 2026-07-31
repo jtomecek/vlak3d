@@ -16,6 +16,7 @@ var prev_heading := Vector2i.RIGHT
 var _accum := -START_DELAY
 var _world: Node3D
 var _done := false
+var _train_view: TrainView
 
 
 func start_level(ld: LevelData) -> void:
@@ -30,6 +31,11 @@ func start_level(ld: LevelData) -> void:
 	_accum = -START_DELAY
 	tick_alpha = 0.0
 	_done = false
+	if _train_view:
+		_train_view.queue_free()
+	_train_view = TrainView.new()
+	add_child(_train_view)
+	_train_view.setup(self)
 
 
 func _process(delta: float) -> void:
@@ -60,6 +66,15 @@ func _sync_world() -> void:
 			var parts := n.split("_")
 			child.visible = sim.items.has(Vector2i(int(parts[1]), int(parts[2])))
 	_world.get_node("gate").set_open(sim.gate_open)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_LEFT, KEY_A:
+				sim.queue_turn(TrainSim.TURN_LEFT)
+			KEY_RIGHT, KEY_D:
+				sim.queue_turn(TrainSim.TURN_RIGHT)
 
 
 # TODO(task 11 - replace-me): temporary scaffolding so game.tscn is runnable
