@@ -24,3 +24,8 @@ func _ready() -> void:
 	back.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://src/shell/title.tscn"))
 	add_child(back)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		get_tree().change_scene_to_file("res://src/shell/title.tscn")
