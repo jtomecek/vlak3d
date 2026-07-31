@@ -42,15 +42,26 @@ static func _turn_for_tap(x: float, width: float) -> int:
 	return TrainSim.TURN_LEFT if x < width / 2.0 else TrainSim.TURN_RIGHT
 
 
+# Whether an event should produce exactly one turn. Godot synthesises a mouse
+# click from every touch, so one tap arrives as BOTH a ScreenTouch and a
+# MouseButton. Accepting both queued two turns, which the 2-deep buffer ran on
+# consecutive ticks - a 180 spin straight into the train's own wagons. Trust
+# mouse events only when they are not touch-derived. Split out from _on_touch
+# so it is testable without a live viewport.
+static func accepts_tap(event: InputEvent, emulating_mouse: bool) -> bool:
+	if event is InputEventScreenTouch:
+		return event.pressed
+	if event is InputEventMouseButton:
+		return event.pressed \
+				and event.button_index == MOUSE_BUTTON_LEFT \
+				and not emulating_mouse
+	return false
+
+
 func _on_touch(event: InputEvent) -> void:
-	var pressed_at := Vector2.INF
-	if event is InputEventScreenTouch and event.pressed:
-		pressed_at = event.position
-	elif event is InputEventMouseButton and event.pressed \
-			and event.button_index == MOUSE_BUTTON_LEFT:
-		pressed_at = event.position
-	if pressed_at == Vector2.INF:
+	if not Hud.accepts_tap(event, Input.is_emulating_mouse_from_touch()):
 		return
+	var pressed_at: Vector2 = event.position
 	var turn := Hud._turn_for_tap(pressed_at.x, _viewport_width())
 	_game.sim.queue_turn(turn)
 	_flash_left = turn == TrainSim.TURN_LEFT

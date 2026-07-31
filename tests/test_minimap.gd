@@ -22,3 +22,44 @@ func test_tap_left_half_turns_left() -> void:
 func test_tap_right_half_turns_right() -> void:
 	assert_eq(Hud._turn_for_tap(400.0, 800.0), TrainSim.TURN_RIGHT, "exact center counts as right")
 	assert_eq(Hud._turn_for_tap(799.9, 800.0), TrainSim.TURN_RIGHT, "far right edge")
+
+
+func test_one_tap_is_accepted_exactly_once() -> void:
+	# On a touch device Godot synthesises a mouse click from every touch, so a
+	# single tap delivers an InputEventScreenTouch AND an InputEventMouseButton.
+	# Accepting both queued two turns, which the 2-deep buffer ran on
+	# consecutive ticks: a 180 spin into the train's own wagons.
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+
+	var accepted := 0
+	if Hud.accepts_tap(touch, true):
+		accepted += 1
+	if Hud.accepts_tap(click, true):
+		accepted += 1
+	assert_eq(accepted, 1, "one tap must turn once, not spin 180")
+
+
+func test_desktop_mouse_and_touch_still_work() -> void:
+	# With emulation off (desktop), a real click must still steer, and a genuine
+	# touch on a desktop touchscreen must too.
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	assert_true(Hud.accepts_tap(click, false), "real mouse click")
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	assert_true(Hud.accepts_tap(touch, false), "touchscreen tap")
+
+
+func test_releases_and_other_buttons_do_not_turn() -> void:
+	var release := InputEventScreenTouch.new()
+	release.pressed = false
+	assert_true(not Hud.accepts_tap(release, true), "touch release must not turn")
+	var right_click := InputEventMouseButton.new()
+	right_click.pressed = true
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	assert_true(not Hud.accepts_tap(right_click, false), "right click must not turn")

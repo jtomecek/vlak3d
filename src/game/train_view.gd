@@ -2,7 +2,7 @@ class_name TrainView
 extends Node3D
 
 const EYE_HEIGHT := 1.5
-const LEAN := 0.12
+const LEAN := 0.05
 
 var _game: Game
 var _camera: Camera3D
