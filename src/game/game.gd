@@ -4,7 +4,8 @@ extends Node3D
 signal ticked
 signal finished(won: bool)
 
-const START_DELAY := 1.0
+const START_DELAY := 1.0  # seconds of runway before the first tick; the first
+                           # tick itself lands at START_DELAY + TICK_SECONDS
 
 var sim := TrainSim.new()
 var level: LevelData
@@ -61,6 +62,8 @@ func _sync_world() -> void:
 	_world.get_node("gate").set_open(sim.gate_open)
 
 
+# TODO(task 11 - replace-me): temporary scaffolding so game.tscn is runnable
+# before the real shell exists. Task 11 replaces this with shell-driven startup.
 func _ready() -> void:
 	if get_parent() == get_tree().root and level == null:
 		var f := FileAccess.open("res://data/levels.json", FileAccess.READ)
