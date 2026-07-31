@@ -4,6 +4,13 @@ config_version=5
 [application]
 
 config/name="Vlak 3D"
+run/main_scene="res://src/shell/title.tscn"
+
+[autoload]
+
+Save="*res://src/shell/save_data.gd"
+LevelsDb="*res://src/shell/levels_db.gd"
+Session="*res://src/shell/session.gd"
 
 [display]
 

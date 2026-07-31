@@ -12,13 +12,14 @@ var level: LevelData
 var tick_alpha := 0.0
 var prev_segments: Array[Vector2i] = []
 var prev_heading := Vector2i.RIGHT
-var level_number := 1  # set by the shell in Task 11; the dev _ready block sets it to 1
+var level_number := 1  # 1-based; set from Session.level_index in _ready
 
 var _accum := -START_DELAY
 var _world: Node3D
 var _done := false
 var _train_view: TrainView
 var _hud: Hud
+var _pause_overlay: GameOverlay
 
 
 func start_level(ld: LevelData) -> void:
@@ -76,7 +77,20 @@ func _sync_world() -> void:
 
 
 func show_pause() -> void:
-	pass  # implemented in Task 11 (needs GameOverlay)
+	get_tree().paused = true
+	_pause_overlay = GameOverlay.make("Paused", {
+		"Resume": _resume,
+		"Level select": func() -> void:
+			get_tree().paused = false
+			get_tree().change_scene_to_file("res://src/shell/level_select.tscn"),
+	})
+	_pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_pause_overlay)
+
+
+func _resume() -> void:
+	get_tree().paused = false
+	_pause_overlay.queue_free()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -88,11 +102,57 @@ func _unhandled_input(event: InputEvent) -> void:
 				sim.queue_turn(TrainSim.TURN_RIGHT)
 
 
-# TODO(task 11 - replace-me): temporary scaffolding so game.tscn is runnable
-# before the real shell exists. Task 11 replaces this with shell-driven startup.
+# Autoloads are looked up via get_node("/root/...") rather than by their bare
+# global identifier. Game has a circular static-type dependency with TrainView
+# and Hud (each holds a typed reference back to the other); under that
+# circularity, referencing an autoload by its bare compiler-injected name makes
+# GDScript's deferred placeholder-script resolution flaky - in the headless
+# test harness it intermittently fails to resolve the identifier on the second
+# and later `Game.new()` calls in a run (reproduced directly: same failure
+# with only _ready() touching `Session`/`LevelsDb`, gone once resolved via
+# get_node() instead). Looking the singletons up by path sidesteps that
+# compile-time identifier resolution entirely and is exercised in production
+# too, since Game is only ever entered via the real scene tree where the
+# autoloads are always present under /root.
+func _session() -> Node:
+	return get_node("/root/Session")
+
+
+func _levels_db() -> Node:
+	return get_node("/root/LevelsDb")
+
+
+func _save() -> Node:
+	return get_node("/root/Save")
+
+
 func _ready() -> void:
-	if get_parent() == get_tree().root and level == null:
-		var f := FileAccess.open("res://data/levels.json", FileAccess.READ)
-		var doc: Dictionary = JSON.parse_string(f.get_as_text())
-		level_number = 1
-		start_level(LevelData.from_dict(doc["levels"][0]))
+	level_number = _session().level_index + 1
+	start_level(_levels_db().get_level(_session().level_index))
+	finished.connect(_on_finished)
+
+
+func _on_finished(won: bool) -> void:
+	if not won:
+		var tw := create_tween()
+		for k in 6:
+			tw.tween_property(_train_view, "position",
+					Vector3(randf_range(-0.12, 0.12), 0.0, randf_range(-0.12, 0.12)), 0.05)
+		tw.tween_property(_train_view, "position", Vector3.ZERO, 0.05)
+	await get_tree().create_timer(0.8).timeout
+	if won:
+		_save().mark_complete(_session().level_index)
+		var actions := {}
+		if _session().level_index + 1 < _levels_db().count():
+			actions["Next level"] = func() -> void:
+				_session().level_index += 1
+				get_tree().reload_current_scene()
+		actions["Level select"] = func() -> void:
+			get_tree().change_scene_to_file("res://src/shell/level_select.tscn")
+		add_child(GameOverlay.make("Level %d complete!" % level_number, actions))
+	else:
+		add_child(GameOverlay.make("Crashed!", {
+			"Restart": func() -> void: get_tree().reload_current_scene(),
+			"Level select": func() -> void:
+				get_tree().change_scene_to_file("res://src/shell/level_select.tscn"),
+		}))
