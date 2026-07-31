@@ -29,6 +29,9 @@ func mark_complete(i: int) -> void:
 	if i >= 0 and i < completed.size():
 		completed[i] = true
 	var f := FileAccess.open(_path, FileAccess.WRITE)
+	if f == null:
+		push_error("Save.mark_complete: failed to open %s for writing" % _path)
+		return
 	f.store_string(JSON.stringify({"completed": completed}))
 	f.close()
 
@@ -37,11 +40,3 @@ func is_unlocked(i: int) -> bool:
 	if i == 0:
 		return true
 	return i > 0 and i < completed.size() and completed[i - 1]
-
-
-func highest_unlocked() -> int:
-	var h := 0
-	for i in completed.size():
-		if is_unlocked(i):
-			h = i
-	return h

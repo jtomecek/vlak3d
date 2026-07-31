@@ -14,7 +14,6 @@ func test_fresh_save_only_first_unlocked() -> void:
 	var s := _fresh()
 	assert_eq(s.is_unlocked(0), true)
 	assert_eq(s.is_unlocked(1), false)
-	assert_eq(s.highest_unlocked(), 0)
 	s.free()
 
 
