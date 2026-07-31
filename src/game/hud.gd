@@ -1,0 +1,77 @@
+class_name Hud
+extends CanvasLayer
+
+var _game: Game
+var _minimap: Minimap
+var _label: Label
+var _flash: ColorRect
+var _flash_left := false
+var _flash_time := 0.0
+
+
+func setup(game: Game) -> void:
+	_game = game
+	_minimap = Minimap.new()
+	_minimap.setup(game.sim)
+	_minimap.position = Vector2(12, 12)
+	add_child(_minimap)
+	_label = Label.new()
+	_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_label.position = Vector2(-220, 12)
+	add_child(_label)
+	var catcher := Control.new()
+	catcher.set_anchors_preset(Control.PRESET_FULL_RECT)
+	catcher.gui_input.connect(_on_touch)
+	add_child(catcher)
+	_flash = ColorRect.new()
+	_flash.color = Color(1, 1, 1, 0.0)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_flash)  # after catcher, so the flash draws above it
+	var pause := Button.new()
+	pause.text = "II"
+	pause.custom_minimum_size = Vector2(56, 44)
+	pause.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pause.position = Vector2(-68, 60)
+	pause.pressed.connect(func() -> void: _game.show_pause())
+	add_child(pause)  # after catcher, so the button receives taps first
+
+
+# Pure tap->turn mapping, split out from _on_touch so it is testable without a
+# live viewport: left half of the screen turns left, right half turns right.
+static func _turn_for_tap(x: float, width: float) -> int:
+	return TrainSim.TURN_LEFT if x < width / 2.0 else TrainSim.TURN_RIGHT
+
+
+func _on_touch(event: InputEvent) -> void:
+	var pressed_at := Vector2.INF
+	if event is InputEventScreenTouch and event.pressed:
+		pressed_at = event.position
+	elif event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		pressed_at = event.position
+	if pressed_at == Vector2.INF:
+		return
+	var turn := Hud._turn_for_tap(pressed_at.x, _viewport_width())
+	_game.sim.queue_turn(turn)
+	_flash_left = turn == TrainSim.TURN_LEFT
+	_flash_time = 0.15
+
+
+func _viewport_width() -> float:
+	return get_viewport().get_visible_rect().size.x
+
+
+func _process(delta: float) -> void:
+	if _game == null:
+		return
+	_label.text = "Level %d    Items left: %d" % [
+		_game.level_number, _game.sim.remaining_items()]
+	if _flash_time > 0.0:
+		_flash_time -= delta
+		var w := _viewport_width()
+		var h := get_viewport().get_visible_rect().size.y
+		_flash.color = Color(1, 1, 1, 0.25 * _flash_time / 0.15)
+		_flash.position = Vector2(0.0 if _flash_left else w - 60.0, 0.0)
+		_flash.size = Vector2(60.0, h)
+	else:
+		_flash.color.a = 0.0

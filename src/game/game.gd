@@ -12,11 +12,13 @@ var level: LevelData
 var tick_alpha := 0.0
 var prev_segments: Array[Vector2i] = []
 var prev_heading := Vector2i.RIGHT
+var level_number := 1  # set by the shell in Task 11; the dev _ready block sets it to 1
 
 var _accum := -START_DELAY
 var _world: Node3D
 var _done := false
 var _train_view: TrainView
+var _hud: Hud
 
 
 func start_level(ld: LevelData) -> void:
@@ -36,6 +38,11 @@ func start_level(ld: LevelData) -> void:
 	_train_view = TrainView.new()
 	add_child(_train_view)
 	_train_view.setup(self)
+	if _hud:
+		_hud.queue_free()
+	_hud = Hud.new()
+	add_child(_hud)
+	_hud.setup(self)
 
 
 func _process(delta: float) -> void:
@@ -68,6 +75,10 @@ func _sync_world() -> void:
 	_world.get_node("gate").set_open(sim.gate_open)
 
 
+func show_pause() -> void:
+	pass  # implemented in Task 11 (needs GameOverlay)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -83,4 +94,5 @@ func _ready() -> void:
 	if get_parent() == get_tree().root and level == null:
 		var f := FileAccess.open("res://data/levels.json", FileAccess.READ)
 		var doc: Dictionary = JSON.parse_string(f.get_as_text())
+		level_number = 1
 		start_level(LevelData.from_dict(doc["levels"][0]))
