@@ -50,10 +50,19 @@ func _process(delta: float) -> void:
 	if level == null or _done:
 		return
 	_accum += delta
+	# Cap the catch-up backlog at 3 ticks: a long frame (background resume, OS
+	# hitch, GC pause) must not run a pile of blind ticks with no player input.
+	# The tiny epsilon keeps the clamped value from landing exactly on a
+	# tick-multiple float boundary, where repeated subtraction of
+	# TICK_SECONDS can round down and silently drop the last tick.
+	_accum = minf(_accum, TrainSim.TICK_SECONDS * 3.0 + 0.000001)
 	while _accum >= TrainSim.TICK_SECONDS and not _done:
 		_accum -= TrainSim.TICK_SECONDS
 		_step()
-	tick_alpha = clampf(_accum / TrainSim.TICK_SECONDS, 0.0, 1.0) if _accum > 0.0 else 0.0
+	# Once _done, _step() has already settled tick_alpha (see below) - leave it
+	# alone, or this leftover-accumulator recompute would immediately stomp it.
+	if not _done:
+		tick_alpha = clampf(_accum / TrainSim.TICK_SECONDS, 0.0, 1.0) if _accum > 0.0 else 0.0
 
 
 func _step() -> void:
@@ -64,6 +73,11 @@ func _step() -> void:
 	ticked.emit()
 	if sim.phase != TrainSim.Phase.RUNNING:
 		_done = true
+		if sim.phase == TrainSim.Phase.COMPLETE:
+			# Settle the train cleanly on the gate rather than freezing at
+			# whatever fraction the completing tick happened to leave in the
+			# accumulator.
+			tick_alpha = 1.0
 		finished.emit(sim.phase == TrainSim.Phase.COMPLETE)
 
 
@@ -74,6 +88,13 @@ func _sync_world() -> void:
 			var parts := n.split("_")
 			child.visible = sim.items.has(Vector2i(int(parts[1]), int(parts[2])))
 	_world.get_node("gate").set_open(sim.gate_open)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, \
+		NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_WM_GO_BACK_REQUEST:
+			show_pause()
 
 
 func show_pause() -> void:

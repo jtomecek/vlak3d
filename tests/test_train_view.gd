@@ -22,7 +22,11 @@ func test_wagon_sync_survives_level_completion() -> void:
 	ld.items[Vector2i(7, 5)] = "B"
 	var g := Game.new()
 	g.start_level(ld)
-	g._process(Game.START_DELAY + TrainSim.TICK_SECONDS * 13.0 + 0.0001)
+	# Game._process now caps catch-up at 3 ticks per frame, so 13 ticks must be
+	# driven across several frames rather than one giant delta.
+	g._process(Game.START_DELAY)
+	for i in 5:
+		g._process(TrainSim.TICK_SECONDS * 3.0 + 0.0001)
 	assert_eq(g.sim.phase, TrainSim.Phase.COMPLETE, "level should have completed")
 	assert_true(g.sim.segments.size() - 1 > g.sim.segment_items.size(),
 			"completion is expected to leave more segments than cargo records")

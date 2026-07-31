@@ -32,6 +32,15 @@ func test_long_frame_catches_up_multiple_ticks() -> void:
 	g.free()
 
 
+func test_very_long_frame_clamps_to_three_ticks() -> void:
+	# A resume-from-background, OS hitch, or GC pause must not run a pile of
+	# blind ticks with no player input - clamp the catch-up backlog.
+	var g := _game()
+	g._process(Game.START_DELAY + TrainSim.TICK_SECONDS * 20.0 + EPS)
+	assert_eq(g.sim.segments[0], Vector2i(8, 5), "at most three ticks caught up in one frame")
+	g.free()
+
+
 func test_tick_alpha_stays_within_unit_range() -> void:
 	var g := _game()
 	g._process(Game.START_DELAY)
@@ -86,6 +95,24 @@ func test_prev_segments_is_a_snapshot_not_an_alias() -> void:
 	g.free()
 
 
+func test_tick_alpha_settles_to_one_on_win() -> void:
+	# The completing tick must not leave the train frozen partway into the
+	# gate cell at whatever fraction the accumulator happened to hold.
+	var ld := TestLevels.bordered()
+	ld.items[Vector2i(6, 5)] = "A"
+	var g := Game.new()
+	g.start_level(ld)
+	g._process(Game.START_DELAY)
+	for i in 4:
+		g._process(TrainSim.TICK_SECONDS * 3.0 + 0.0001)
+	# This final partial-tick frame completes the level while leaving a
+	# fractional remainder (~0.5 of a tick) in the accumulator.
+	g._process(TrainSim.TICK_SECONDS * 1.5)
+	assert_eq(g.sim.phase, TrainSim.Phase.COMPLETE, "level should have completed")
+	assert_eq(g.tick_alpha, 1.0, "tick_alpha must settle at 1.0 when the level completes")
+	g.free()
+
+
 func test_finished_fires_exactly_once_on_crash() -> void:
 	var ld := TestLevels.bordered()
 	ld.walls[Vector2i(6, 5)] = true
@@ -95,4 +122,26 @@ func test_finished_fires_exactly_once_on_crash() -> void:
 	g._process(Game.START_DELAY + TrainSim.TICK_SECONDS * 5.0)
 	assert_eq(g.sim.phase, TrainSim.Phase.CRASHED)
 	assert_eq(calls[0], 1, "finished emitted once, not once per later frame")
+	g.free()
+
+
+func test_show_pause_after_done_is_a_noop() -> void:
+	# Once the level has ended, the finish overlay is already queued behind a
+	# short delay. Pausing on top of that would stack overlays under a paused
+	# tree with dead buttons underneath - a softlock. This guard must survive
+	# refactors: no overlay added, tree not paused.
+	var ld := TestLevels.bordered()
+	ld.walls[Vector2i(6, 5)] = true
+	var g := _game(ld)
+	g._process(Game.START_DELAY + TrainSim.TICK_SECONDS + EPS)
+	assert_eq(g.sim.phase, TrainSim.Phase.CRASHED)
+	var children_before := g.get_child_count()
+	# g is deliberately not parented into a live tree here. That means if the
+	# `if _done: return` guard were ever dropped, show_pause() would reach
+	# get_tree() on a treeless node and the engine would report a script
+	# error - which run_tests.sh's error net treats as a failed run - rather
+	# than this assertion silently passing. With the guard intact, get_tree()
+	# is never reached and no overlay is added.
+	g.show_pause()
+	assert_eq(g.get_child_count(), children_before, "no pause overlay added after done")
 	g.free()
