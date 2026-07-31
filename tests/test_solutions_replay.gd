@@ -29,15 +29,27 @@ func test_official_solutions_complete_every_level() -> void:
 		var sim := TrainSim.new()
 		sim.load_level(ld)
 		var expected := Vector2i(ld.heading)
+		var step := -1
 		for k in ld.solution.length():
 			var want: Vector2i = MOVE_DIRS[ld.solution[k]]
 			var turn := _turn_for(expected, want)
-			assert_true(turn != 99, "level %d: reverse move at step %d" % [i + 1, k])
+			if turn == 99:
+				# Stop immediately: queueing the sentinel would be read as a
+				# left turn and corrupt every later step of this replay.
+				assert_true(false, "level %d (%s): illegal reversal at step %d/%d"
+						% [i + 1, ld.password, k, ld.solution.length()])
+				break
 			if turn != 0:
 				sim.queue_turn(turn)
 			expected = want
 			sim.tick()
-			if sim.phase == TrainSim.Phase.CRASHED:
+			step = k
+			if sim.phase != TrainSim.Phase.RUNNING:
 				break
+		# A failure here must say where the train diverged, not just that it did.
 		assert_eq(sim.phase, TrainSim.Phase.COMPLETE,
-				"level %d (password %s) not completed by official solution" % [i + 1, ld.password])
+				("level %d (%s) not completed: phase=%d at step %d/%d, head=%s, "
+				+ "items_left=%d, wagons=%d, gate_open=%s")
+						% [i + 1, ld.password, sim.phase, step, ld.solution.length(),
+						sim.segments[0], sim.remaining_items(),
+						sim.segments.size() - 1, sim.gate_open])
