@@ -39,3 +39,20 @@ func test_corrupt_save_resets() -> void:
 	assert_eq(s.is_unlocked(0), true)
 	assert_eq(s.is_unlocked(1), false)
 	s.free()
+
+
+func test_save_with_wrong_element_types_does_not_throw() -> void:
+	# Structurally valid JSON with the right top-level shape but a non-scalar
+	# leaf. bool() on a Dictionary throws, which would abort setup() partway and
+	# leave a half-populated list rather than the clean reset callers expect.
+	# Any thrown error also fails the whole run via run_tests.sh's error net.
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string('{"completed": [true, {"nested": 1}, [], "x", false]}')
+	f.close()
+	var s: Node = load("res://src/shell/save_data.gd").new()
+	s.setup(5, TEST_PATH)
+	assert_eq(s.completed[0], true, "leading valid entry is kept")
+	assert_eq(s.completed[1], false, "non-scalar entry defaults to false")
+	assert_eq(s.completed[2], false, "non-scalar entry defaults to false")
+	assert_eq(s.completed.size(), 5, "list is fully sized, not truncated mid-loop")
+	s.free()

@@ -17,7 +17,12 @@ func setup(level_count: int, path := "user://save.json") -> void:
 		return  # corrupt -> fresh state
 	var arr: Array = doc["completed"]
 	for i in mini(arr.size(), level_count):
-		completed[i] = bool(arr[i])
+		var v: Variant = arr[i]
+		# Coerce scalars only. bool() on a Dictionary or Array throws, which
+		# would abort setup() mid-loop and leave a half-populated progress list
+		# - worse than the clean reset a corrupt file is supposed to produce.
+		if typeof(v) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
+			completed[i] = bool(v)
 
 
 func mark_complete(i: int) -> void:

@@ -77,6 +77,12 @@ func _sync_world() -> void:
 
 
 func show_pause() -> void:
+	# Once the level has ended, the finish overlay is already queued behind a
+	# short delay. Pausing now would let that overlay stack on top of the pause
+	# overlay while the tree is paused - it inherits process mode, so its
+	# buttons are dead, and it hides the working ones underneath. Softlock.
+	if _done:
+		return
 	get_tree().paused = true
 	_pause_overlay = GameOverlay.make("Paused", {
 		"Resume": _resume,
