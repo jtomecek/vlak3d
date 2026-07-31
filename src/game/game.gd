@@ -102,7 +102,12 @@ func show_pause() -> void:
 	# short delay. Pausing now would let that overlay stack on top of the pause
 	# overlay while the tree is paused - it inherits process mode, so its
 	# buttons are dead, and it hides the working ones underneath. Softlock.
-	if _done:
+	# Also bail if a pause overlay is already up: _notification() routes four
+	# distinct lifecycle notifications here, and Android commonly delivers
+	# APPLICATION_FOCUS_OUT and APPLICATION_PAUSED together, so this must be
+	# idempotent - a second call must not orphan a second GameOverlay behind
+	# the first (unfreed, visible, and stuck once the first is resumed).
+	if _done or _pause_overlay != null:
 		return
 	get_tree().paused = true
 	_pause_overlay = GameOverlay.make("Paused", {
@@ -118,6 +123,11 @@ func show_pause() -> void:
 func _resume() -> void:
 	get_tree().paused = false
 	_pause_overlay.queue_free()
+	# Without this, the show_pause() reentrancy guard above would only ever
+	# work once per level: _pause_overlay would keep pointing at a freed node
+	# forever, so every later show_pause() call would see it as "already up"
+	# and silently no-op instead of pausing again.
+	_pause_overlay = null
 
 
 func _unhandled_input(event: InputEvent) -> void:

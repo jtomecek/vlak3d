@@ -145,3 +145,39 @@ func test_show_pause_after_done_is_a_noop() -> void:
 	g.show_pause()
 	assert_eq(g.get_child_count(), children_before, "no pause overlay added after done")
 	g.free()
+
+
+func test_show_pause_is_idempotent_when_overlay_already_up() -> void:
+	# _notification() (game.gd) routes four distinct lifecycle notifications to
+	# show_pause() - NOTIFICATION_APPLICATION_PAUSED, ..._FOCUS_OUT,
+	# NOTIFICATION_WM_WINDOW_FOCUS_OUT, and ..._GO_BACK_REQUEST - and Android
+	# commonly delivers APPLICATION_FOCUS_OUT and APPLICATION_PAUSED together.
+	# A second show_pause() while one overlay is already up must not create a
+	# second GameOverlay: that orphans the first (unfreed, visible, clickable),
+	# and since "Resume" is a shared method reading the single _pause_overlay
+	# field rather than a per-overlay closure, clicking the stale overlay's
+	# Resume then frees the *newer* overlay via that shared reference, leaving
+	# the stale one stuck on screen permanently.
+	#
+	# g is deliberately not parented into a live tree here (see
+	# test_show_pause_after_done_is_a_noop above) - but unlike that test, a
+	# *running* (non-done) show_pause() call does not stop before get_tree():
+	# it goes on to set get_tree().paused, which on a treeless node is not a
+	# recoverable assertion failure, it hangs the engine outright. So this
+	# cannot drive two real end-to-end show_pause() calls. Instead it seeds
+	# _pause_overlay directly to simulate "an overlay is already up" and
+	# checks that the guard short-circuits before touching the tree or
+	# creating another overlay. That proves the guard condition itself is
+	# correct, but NOT the full real-world sequence (two real notifications
+	# firing back to back) - that would need Game parented into a live
+	# SceneTree, which no test in this file currently does.
+	var g := _game()
+	assert_true(not g._done, "sanity: level still running")
+	var stub := GameOverlay.new()
+	g._pause_overlay = stub
+	var children_before := g.get_child_count()
+	g.show_pause()
+	assert_eq(g.get_child_count(), children_before, "no second overlay added while one is already up")
+	assert_eq(g._pause_overlay, stub, "existing overlay reference must be left untouched")
+	stub.free()
+	g.free()
