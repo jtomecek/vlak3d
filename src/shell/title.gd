@@ -2,10 +2,12 @@ extends Control
 
 
 func _ready() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	add_child(box)
+	center.add_child(box)
 	var title := Label.new()
 	title.text = "VLAK 3D"
 	title.add_theme_font_size_override("font_size", 72)

@@ -2,10 +2,12 @@ extends Control
 
 
 func _ready() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
 	var grid := GridContainer.new()
 	grid.columns = 10
-	grid.set_anchors_preset(Control.PRESET_CENTER)
-	add_child(grid)
+	center.add_child(grid)
 	for i in LevelsDb.count():
 		var b := Button.new()
 		b.text = str(i + 1)
