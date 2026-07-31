@@ -58,4 +58,7 @@ func validate() -> String:
 			return "item out of bounds: %s" % c
 		if walls.has(c) or c == start or c == gate:
 			return "item on occupied cell: %s" % c
+		var letter: String = items[c]
+		if letter.length() != 1 or letter < "A" or letter > "S":
+			return "item letter outside A-S: %s" % letter
 	return ""

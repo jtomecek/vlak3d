@@ -52,3 +52,33 @@ func test_bad_heading_invalid() -> void:
 	var d := _valid_dict()
 	d["heading"] = [1, 1]
 	assert_true(LevelData.from_dict(d).validate() != "", "diagonal heading must fail")
+
+
+func test_gate_on_wall_invalid() -> void:
+	var d := _valid_dict()
+	d["walls"] = [[10, 5]]
+	assert_true(LevelData.from_dict(d).validate() != "", "gate on wall must fail")
+
+
+func test_start_equals_gate_invalid() -> void:
+	var d := _valid_dict()
+	d["gate"] = d["start"]
+	assert_true(LevelData.from_dict(d).validate() != "", "start equal to gate must fail")
+
+
+func test_wall_out_of_bounds_invalid() -> void:
+	var d := _valid_dict()
+	d["walls"] = [[20, 0]]
+	assert_true(LevelData.from_dict(d).validate() != "", "wall out of bounds must fail")
+
+
+func test_item_out_of_bounds_invalid() -> void:
+	var d := _valid_dict()
+	d["items"] = [[20, 0, "A"]]
+	assert_true(LevelData.from_dict(d).validate() != "", "item out of bounds must fail")
+
+
+func test_item_letter_outside_a_to_s_invalid() -> void:
+	var d := _valid_dict()
+	d["items"] = [[3, 4, "Z"]]
+	assert_true(LevelData.from_dict(d).validate() != "", "item letter outside A-S must fail")
