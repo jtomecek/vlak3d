@@ -6,7 +6,6 @@ const LEAN := 0.12
 
 var _game: Game
 var _camera: Camera3D
-var _cam_yaw := 0.0
 var _wagons: Array[MeshInstance3D] = []
 var _loco: MeshInstance3D
 
@@ -41,7 +40,6 @@ func setup(game: Game) -> void:
 		_camera.add_child(pillar)
 	_loco = _make_body(Color("cc2222"))
 	add_child(_loco)
-	_cam_yaw = TrainView.yaw_for(game.sim.heading)
 
 
 func _make_body(color: Color) -> MeshInstance3D:
@@ -87,7 +85,11 @@ func _process(_delta: float) -> void:
 
 
 func _sync_wagon_count() -> void:
-	var wanted := _game.sim.segments.size() - 1
+	# On the completing tick the sim pushes the gate cell on as a new head
+	# WITHOUT recording cargo for it (see TrainSim.tick()'s COMPLETE branch), so
+	# segments briefly outnumber segment_items. Clamp to the cargo list, or the
+	# loop below indexes one past its end - on every frame after every win.
+	var wanted := mini(_game.sim.segments.size() - 1, _game.sim.segment_items.size())
 	while _wagons.size() < wanted:
 		var w := _make_body(Color("2255cc"))
 		var letter: String = _game.sim.segment_items[_wagons.size()]
