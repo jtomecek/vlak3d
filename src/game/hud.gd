@@ -7,6 +7,15 @@ extends CanvasLayer
 # it has no effect on START_DELAY or on when the train actually starts moving.
 const GO_FLASH_SECONDS := 0.3
 
+# Tap-zone arrow hints are shown, during the countdown, only for these early
+# levels. By level 4 a player who has completed 3 levels already knows tap
+# left/tap right steers - showing the hint forever would just nag them, but
+# one level is too few chances to actually notice a fading half-second hint,
+# so a small handful of levels balances "teach it" against "don't nag".
+const HINT_MAX_LEVEL := 3
+const HINT_ALPHA := 0.35
+const HINT_FADE_SECONDS := 0.5
+
 var _game: Game
 var _minimap: Minimap
 var _label: Label
@@ -16,6 +25,34 @@ var _flash_time := 0.0
 var _countdown: CenterContainer
 var _countdown_label: Label
 var _go_flash_time := 0.0
+var _hints: ArrowHints
+
+
+# Semi-transparent left/right arrows painted over the two tap zones. Purely
+# a visual hint - MOUSE_FILTER_IGNORE keeps it out of the touch path - so it
+# is implemented as a tiny procedural-draw Control rather than a new asset.
+class ArrowHints extends Control:
+	var alpha := 0.0
+
+	func _draw() -> void:
+		if alpha <= 0.0:
+			return
+		var w := size.x
+		var h := size.y
+		var s: float = min(w, h) * 0.07
+		_draw_arrow(w * 0.25, h * 0.78, -1.0, s)
+		_draw_arrow(w * 0.75, h * 0.78, 1.0, s)
+
+	func _draw_arrow(cx: float, cy: float, dir: float, s: float) -> void:
+		var tip := Vector2(cx + dir * s, cy)
+		var back_x := cx - dir * s * 0.6
+		var p1 := Vector2(back_x, cy - s * 0.9)
+		var p2 := Vector2(back_x, cy + s * 0.9)
+		var pts := PackedVector2Array([tip, p1, p2])
+		# Dark outline first so the white fill reads against both the bright
+		# sky and darker geometry behind it.
+		draw_polyline(PackedVector2Array([tip, p1, p2, tip]), Color(0.0, 0.0, 0.0, alpha * 0.7), 3.0)
+		draw_polygon(pts, PackedColorArray([Color(1.0, 1.0, 1.0, alpha)]))
 
 
 func setup(game: Game) -> void:
@@ -58,6 +95,17 @@ func setup(game: Game) -> void:
 	_countdown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_countdown_label.add_theme_font_size_override("font_size", 140)
 	_countdown.add_child(_countdown_label)
+	_hints = ArrowHints.new()
+	_hints.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hints)  # after catcher, so it draws above the tap zones too
+
+
+# Whether the tap-zone arrow hint should appear at all on this level. Split
+# out as a pure static so the "first few levels only" rule is testable
+# without a live viewport.
+static func hints_enabled_for_level(level_number: int) -> bool:
+	return level_number <= HINT_MAX_LEVEL
 
 
 # Pure tap->turn mapping, split out from _on_touch so it is testable without a
@@ -121,3 +169,6 @@ func _process(delta: float) -> void:
 		_flash.size = Vector2(60.0, h)
 	else:
 		_flash.color.a = 0.0
+	var hint_target := HINT_ALPHA if (Hud.hints_enabled_for_level(_game.level_number) and _countdown.visible) else 0.0
+	_hints.alpha = move_toward(_hints.alpha, hint_target, delta / HINT_FADE_SECONDS)
+	_hints.queue_redraw()

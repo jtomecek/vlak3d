@@ -55,6 +55,12 @@ func test_desktop_mouse_and_touch_still_work() -> void:
 	assert_true(Hud.accepts_tap(touch, false), "touchscreen tap")
 
 
+func test_tap_hints_only_shown_on_early_levels() -> void:
+	assert_true(Hud.hints_enabled_for_level(1), "level 1 should show the hint")
+	assert_true(Hud.hints_enabled_for_level(Hud.HINT_MAX_LEVEL), "last taught level should show the hint")
+	assert_true(not Hud.hints_enabled_for_level(Hud.HINT_MAX_LEVEL + 1), "later levels should not nag")
+
+
 func test_releases_and_other_buttons_do_not_turn() -> void:
 	var release := InputEventScreenTouch.new()
 	release.pressed = false
