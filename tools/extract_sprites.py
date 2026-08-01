@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Extract the original Vlak sprites from VLAK.PNG into game-ready PNGs.
+
+Usage: python3 tools/extract_sprites.py tools/original/SOURCE/VLAK.PNG assets/
+
+The 1993 sheet is 320x200, laid out as a 16x16 grid of cells (20 columns).
+Row 0 holds the 19 collectible items in the order the scene format uses them,
+letters A..S, matching the legend in VLAK.ASM:
+
+    A krystal   B koruna   C strom     D jablko   E krava
+    F tresne    G rybnik   H zirafa    I zmrzlina J dort
+    K pocitac   L auto     M balon     N budik    O slon
+    P vino      Q penize   R letadlo   S Lemming
+
+Row 7 (y=112) holds the locomotive facing four ways, then the gate opening
+frames, then the wall tile.
+
+The sheet's background is palette index 0; it becomes transparent so the
+sprites can be drawn as billboards in the 3D world.
+
+The original is released as freeware by Miroslav Nemecek, who explicitly
+permits reuse of its graphics, sounds and source for any purpose.
+"""
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+CELL = 16
+ITEM_ROW = 0
+ITEM_LETTERS = "ABCDEFGHIJKLMNOPQRS"  # 19 items, columns 0..18 of row 0
+LOCO_ROW_Y = 112
+LOCO_COLUMNS = {"loco_side": 0, "loco_front": 1, "loco_side_b": 2, "loco_back": 3}
+SCALE = 8  # nearest-neighbour upscale keeps the pixels crisp as a 3D texture
+
+
+def cell(sheet: Image.Image, col: int, y: int) -> Image.Image:
+    return sheet.crop((col * CELL, y, col * CELL + CELL, y + CELL))
+
+
+def with_transparent_background(img: Image.Image, bg_index: int) -> Image.Image:
+    """Palette index bg_index -> fully transparent; everything else opaque."""
+    rgba = img.convert("RGBA")
+    px = img.load()
+    out = rgba.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            if px[x, y] == bg_index:
+                out[x, y] = (0, 0, 0, 0)
+    return rgba
+
+
+def save(img: Image.Image, path: Path) -> None:
+    img.resize((img.width * SCALE, img.height * SCALE), Image.NEAREST).save(path)
+
+
+def main() -> None:
+    src, dst = Path(sys.argv[1]), Path(sys.argv[2])
+    sheet = Image.open(src)
+    if sheet.mode != "P":
+        raise SystemExit(f"expected a palettised image, got mode {sheet.mode}")
+    if sheet.size != (320, 200):
+        raise SystemExit(f"expected a 320x200 sheet, got {sheet.size}")
+
+    bg = sheet.getpixel((sheet.width - 1, 0))  # top-right corner is background
+
+    items_dir = dst / "items"
+    items_dir.mkdir(parents=True, exist_ok=True)
+    for col, letter in enumerate(ITEM_LETTERS):
+        sprite = with_transparent_background(cell(sheet, col, ITEM_ROW), bg)
+        if sprite.getbbox() is None:
+            raise SystemExit(f"item {letter} (column {col}) is empty - wrong row?")
+        save(sprite, items_dir / f"{letter}.png")
+    print(f"extracted {len(ITEM_LETTERS)} item sprites to {items_dir}")
+
+    train_dir = dst / "train"
+    train_dir.mkdir(parents=True, exist_ok=True)
+    for name, col in LOCO_COLUMNS.items():
+        sprite = with_transparent_background(cell(sheet, col, LOCO_ROW_Y), bg)
+        if sprite.getbbox() is None:
+            raise SystemExit(f"{name} (column {col}) is empty - wrong row?")
+        save(sprite, train_dir / f"{name}.png")
+    print(f"extracted {len(LOCO_COLUMNS)} locomotive sprites to {train_dir}")
+
+    # App icon: the locomotive on an opaque background, square, 512x512.
+    loco = with_transparent_background(cell(sheet, 0, LOCO_ROW_Y), bg)
+    icon = Image.new("RGBA", (CELL, CELL), (30, 30, 46, 255))
+    icon.alpha_composite(loco)
+    icon.resize((512, 512), Image.NEAREST).save(dst / "icon.png")
+    print(f"wrote {dst / 'icon.png'} (512x512)")
+
+
+if __name__ == "__main__":
+    main()
