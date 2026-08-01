@@ -82,12 +82,48 @@ def main() -> None:
         save(sprite, train_dir / f"{name}.png")
     print(f"extracted {len(LOCO_COLUMNS)} locomotive sprites to {train_dir}")
 
-    # App icon: the locomotive on an opaque background, square, 512x512.
-    loco = with_transparent_background(cell(sheet, 0, LOCO_ROW_Y), bg)
-    icon = Image.new("RGBA", (CELL, CELL), (30, 30, 46, 255))
-    icon.alpha_composite(loco)
-    icon.resize((512, 512), Image.NEAREST).save(dst / "icon.png")
-    print(f"wrote {dst / 'icon.png'} (512x512)")
+    write_icons(with_transparent_background(cell(sheet, 0, LOCO_ROW_Y), bg), dst)
+
+
+# Warm cream reads well behind the locomotive's blue body and red wheels;
+# the original's own dark navy left a low-contrast blue blob at launcher size.
+ICON_BG = (245, 232, 205, 255)
+
+# Android adaptive icons are 432x432 but the launcher may mask away everything
+# outside the central 66% (~285px). Artwork drawn edge-to-edge gets cropped to
+# an unrecognisable blob, so the locomotive is fitted inside a safe box well
+# within that circle, and the background is supplied as its own layer.
+ADAPTIVE_SIZE = 432
+ADAPTIVE_SAFE_FRACTION = 0.56
+
+
+def fitted(sprite: Image.Image, canvas: int, fraction: float) -> Image.Image:
+    """Sprite scaled to `fraction` of `canvas`, centred on a transparent square."""
+    box = int(canvas * fraction)
+    bbox = sprite.getbbox()  # trim the sheet cell's empty margins first
+    art = sprite.crop(bbox)
+    scale = max(1, min(box // art.width, box // art.height))
+    art = art.resize((art.width * scale, art.height * scale), Image.NEAREST)
+    out = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    out.alpha_composite(art, ((canvas - art.width) // 2, (canvas - art.height) // 2))
+    return out
+
+
+def write_icons(loco: Image.Image, dst: Path) -> None:
+    # Square icon (Godot project icon, Android legacy launcher icon).
+    square = Image.new("RGBA", (512, 512), ICON_BG)
+    square.alpha_composite(fitted(loco, 512, 0.78))
+    square.save(dst / "icon.png")
+
+    # Adaptive foreground: transparent, art kept inside the mask-safe centre.
+    fitted(loco, ADAPTIVE_SIZE, ADAPTIVE_SAFE_FRACTION).save(dst / "icon_foreground.png")
+
+    # Adaptive background: a plain layer the launcher masks to its own shape.
+    Image.new("RGBA", (ADAPTIVE_SIZE, ADAPTIVE_SIZE), ICON_BG).save(
+        dst / "icon_background.png"
+    )
+    print(f"wrote icon.png (512), icon_foreground.png and icon_background.png "
+          f"({ADAPTIVE_SIZE}, art at {int(ADAPTIVE_SAFE_FRACTION * 100)}% for the mask safe zone)")
 
 
 if __name__ == "__main__":
