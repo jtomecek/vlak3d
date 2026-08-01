@@ -20,6 +20,7 @@ var _done := false
 var _train_view: TrainView
 var _hud: Hud
 var _pause_overlay: GameOverlay
+var _sfx: Sfx
 
 
 func start_level(ld: LevelData) -> void:
@@ -44,6 +45,15 @@ func start_level(ld: LevelData) -> void:
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.setup(self)
+	if _sfx == null:
+		_sfx = Sfx.new()
+		add_child(_sfx)
+		ticked.connect(_sfx.play_step)
+	else:
+		# Cuts off a still-playing crash rumble or complete warble from the
+		# level this Game instance is restarting into (start_level can be
+		# called again on the same node, e.g. in tests).
+		_sfx.stop_all()
 
 
 func _process(delta: float) -> void:
@@ -68,9 +78,12 @@ func _process(delta: float) -> void:
 func _step() -> void:
 	prev_segments = sim.segments.duplicate()
 	prev_heading = sim.heading
+	var items_before := sim.remaining_items()
 	sim.tick()
 	_sync_world()
 	ticked.emit()
+	if _sfx and sim.remaining_items() < items_before:
+		_sfx.play_pickup()
 	if sim.phase != TrainSim.Phase.RUNNING:
 		_done = true
 		if sim.phase == TrainSim.Phase.COMPLETE:
@@ -78,6 +91,11 @@ func _step() -> void:
 			# whatever fraction the completing tick happened to leave in the
 			# accumulator.
 			tick_alpha = 1.0
+			if _sfx:
+				_sfx.play_complete()
+		elif sim.phase == TrainSim.Phase.CRASHED:
+			if _sfx:
+				_sfx.play_crash()
 		finished.emit(sim.phase == TrainSim.Phase.COMPLETE)
 
 
@@ -113,6 +131,8 @@ func show_pause() -> void:
 	_pause_overlay = GameOverlay.make("Paused", {
 		"Resume": _resume,
 		"Level select": func() -> void:
+			if _sfx:
+				_sfx.stop_all()
 			get_tree().paused = false
 			get_tree().change_scene_to_file("res://src/shell/level_select.tscn"),
 	})
@@ -182,14 +202,23 @@ func _on_finished(won: bool) -> void:
 		var actions := {}
 		if _session().level_index + 1 < _levels_db().count():
 			actions["Next level"] = func() -> void:
+				if _sfx:
+					_sfx.stop_all()
 				_session().level_index += 1
 				get_tree().reload_current_scene()
 		actions["Level select"] = func() -> void:
+			if _sfx:
+				_sfx.stop_all()
 			get_tree().change_scene_to_file("res://src/shell/level_select.tscn")
 		add_child(GameOverlay.make("Level %d complete!" % level_number, actions))
 	else:
 		add_child(GameOverlay.make("Crashed!", {
-			"Restart": func() -> void: get_tree().reload_current_scene(),
+			"Restart": func() -> void:
+				if _sfx:
+					_sfx.stop_all()
+				get_tree().reload_current_scene(),
 			"Level select": func() -> void:
+				if _sfx:
+					_sfx.stop_all()
 				get_tree().change_scene_to_file("res://src/shell/level_select.tscn"),
 		}))
