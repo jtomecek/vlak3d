@@ -55,16 +55,37 @@ func test_complete_stream_duration_is_about_one_second() -> void:
 			"complete duration %f, want ~1.0s" % duration)
 
 
-func test_crash_stream_duration_is_120_dos_ticks() -> void:
+func test_crash_stream_is_about_two_seconds() -> void:
+	# The original ran 120 DOS ticks (~6.6s); shortened to ~2s because the
+	# player restarts often. Pinned against the constant, not a literal, so
+	# retuning CRASH_STEPS cannot silently drift from this expectation.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
 	var divisors := Sfx.crash_divisors(rng)
-	assert_eq(divisors.size(), Sfx.CRASH_STEPS, "120 steps, one per DOS tick")
+	assert_eq(divisors.size(), Sfx.CRASH_STEPS, "one divisor per step")
 	var wav := Sfx.build_crash_stream(RandomNumberGenerator.new())
 	var duration := _duration_seconds(wav)
-	var want := 120.0 * Sfx.DOS_TICK_SECONDS
+	var want := float(Sfx.CRASH_STEPS) * Sfx.DOS_TICK_SECONDS
 	assert_true(absf(duration - want) < EPS_SEC,
-			"crash duration %f, want ~%f (~6.6s)" % [duration, want])
+			"crash duration %f, want ~%f" % [duration, want])
+	assert_true(absf(duration - 2.0) < 0.15,
+			"crash should land near 2s, got %f" % duration)
+
+
+func test_crash_still_sweeps_the_originals_full_pitch_range() -> void:
+	# Shortening must compress the sweep, not truncate it: the first and last
+	# steps must still sit at the original's endpoints (i=120 and i=1), or the
+	# sound stops partway down and loses its falling character.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var divisors := Sfx.crash_divisors(rng)
+	var first_base := divisors[0] - (divisors[0] & Sfx.CRASH_RANDOM_MASK)
+	assert_true(divisors[0] >= (420 - Sfx.CRASH_ORIGINAL_STEPS) * 16,
+			"first step starts at the original's high-pitch end")
+	assert_true(divisors[0] < (420 - Sfx.CRASH_ORIGINAL_STEPS) * 16 + 4096,
+			"first step within one jitter window of i=120")
+	assert_true(divisors[divisors.size() - 1] >= (420 - 1) * 16,
+			"last step reaches the original's low-pitch end (i=1)")
 
 
 func test_complete_divisors_alternate_fixed_tone_with_descending_tone() -> void:
@@ -90,13 +111,11 @@ func test_crash_divisors_follow_original_formula() -> void:
 	var rng_b := RandomNumberGenerator.new()
 	rng_b.seed = 1234
 	var divisors := Sfx.crash_divisors(rng_a)
-	var i := Sfx.CRASH_STEPS
-	var idx := 0
-	while i >= 1:
+	for k in Sfx.CRASH_STEPS:
+		var i := int(round(lerpf(float(Sfx.CRASH_ORIGINAL_STEPS), 1.0,
+				float(k) / float(Sfx.CRASH_STEPS - 1))))
 		var want := (420 - i) * 16 + (rng_b.randi() & Sfx.CRASH_RANDOM_MASK)
-		assert_eq(divisors[idx], want, "crash divisor at step i=%d" % i)
-		i -= 1
-		idx += 1
+		assert_eq(divisors[k], want, "crash divisor at step k=%d (i=%d)" % [k, i])
 
 
 func test_streams_are_non_empty() -> void:

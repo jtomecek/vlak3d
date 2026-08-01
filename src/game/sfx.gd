@@ -40,7 +40,13 @@ const COMPLETE_TONE_SECONDS := 0.002  # each of the two tones per iteration
 # CitVyb explosion loop: 120 steps, one per DOS tick. At step i counting
 # 120 down to 1, divisor = (420 - i) * 16 + a pseudo-random value the
 # original pulled from its own code bytes, masked to 0x0FFF (0..4095).
-const CRASH_STEPS := 120
+# The original ran 120 steps (~6.6 s), which drags in a game you restart often.
+# We play 36 steps (~2.0 s) but sample i across the original's full 120..1
+# range, so the pitch still completes its whole descent - just faster. Cutting
+# the sequence short instead would stop partway down and lose the falling
+# character that makes it read as a crash.
+const CRASH_STEPS := 36
+const CRASH_ORIGINAL_STEPS := 120
 const CRASH_RANDOM_MASK := 0x0FFF
 
 const SAMPLE_RATE := 22050
@@ -140,12 +146,14 @@ static func crash_divisors(rng: RandomNumberGenerator = null) -> Array[int]:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
 	var out: Array[int] = []
-	var i := CRASH_STEPS
-	while i >= 1:
+	for k in CRASH_STEPS:
+		# Walk i across the original's full 120..1 sweep in CRASH_STEPS strides
+		# rather than truncating it, so the whole pitch descent still happens.
+		var i := int(round(lerpf(float(CRASH_ORIGINAL_STEPS), 1.0,
+				float(k) / float(CRASH_STEPS - 1))))
 		var base := (420 - i) * 16
 		var jitter := rng.randi() & CRASH_RANDOM_MASK
 		out.append(base + jitter)
-		i -= 1
 	return out
 
 
