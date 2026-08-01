@@ -36,8 +36,7 @@ func _draw() -> void:
 	for c: Vector2i in _sim.walls:
 		draw_rect(_rect(c), Minimap.map_color("wall"))
 	for c: Vector2i in _sim.items:
-		var style: Array = WorldBuilder.ITEM_STYLES[_sim.items[c]]
-		draw_rect(_rect(c), style[1])
+		draw_rect(_rect(c), WorldBuilder.ITEM_STYLES[_sim.items[c]])
 	draw_rect(_rect(_sim.gate),
 			Minimap.map_color("gate_open" if _sim.gate_open else "gate_closed"))
 	for i in range(_sim.segments.size() - 1, 0, -1):

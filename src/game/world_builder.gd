@@ -4,44 +4,90 @@ extends RefCounted
 const CELL_SIZE := 2.0
 const WALL_HEIGHT := 2.4
 
-# The original's 19 item types, letter -> [shape_index, color].
-# Shapes: 0 box, 1 sphere, 2 prism, 3 cylinder, 4 capsule, 5 torus.
-# Colors are a bright EGA-homage palette chosen to evoke each object.
+# World-space size (in metres) of an item billboard as it sits in a corridor.
+const ITEM_WORLD_SIZE := 0.9
+# Height above the floor of the billboard's centre.
+const ITEM_WORLD_Y := 0.85
+
+# The original's 19 item types, letter -> a colour used by the minimap dots.
+# (The pickups themselves are the extracted pixel-art sprites in
+# res://assets/items/<letter>.png; see item_texture()/item_material() below.)
 const ITEM_STYLES := {
-	"A": [2, Color("55ffff")],  # crystal
-	"B": [3, Color("ffdd00")],  # crown
-	"C": [2, Color("22aa22")],  # tree
-	"D": [1, Color("ff3333")],  # apple
-	"E": [0, Color("ffffff")],  # cow
-	"F": [1, Color("dd0044")],  # cherry
-	"G": [5, Color("3388ff")],  # pond
-	"H": [0, Color("ffcc44")],  # giraffe
-	"I": [4, Color("ffaacc")],  # ice cream
-	"J": [3, Color("ff88bb")],  # cake
-	"K": [0, Color("999999")],  # computer
-	"L": [0, Color("ff5500")],  # car
-	"M": [1, Color("ff44ff")],  # balloon
-	"N": [3, Color("ccaa00")],  # alarm clock
-	"O": [0, Color("aaaacc")],  # elephant
-	"P": [3, Color("aa0055")],  # wine
-	"Q": [5, Color("ffee66")],  # money
-	"R": [2, Color("cccccc")],  # plane
-	"S": [4, Color("55ff55")],  # Lemming
+	"A": Color("55ffff"),  # crystal
+	"B": Color("ffdd00"),  # crown
+	"C": Color("22aa22"),  # tree
+	"D": Color("ff3333"),  # apple
+	"E": Color("ffffff"),  # cow
+	"F": Color("dd0044"),  # cherries
+	"G": Color("3388ff"),  # pond
+	"H": Color("ffcc44"),  # giraffe
+	"I": Color("ffaacc"),  # ice cream
+	"J": Color("ff88bb"),  # cake
+	"K": Color("999999"),  # computer
+	"L": Color("ff5500"),  # car
+	"M": Color("ff44ff"),  # balloon
+	"N": Color("ccaa00"),  # alarm clock
+	"O": Color("aaaacc"),  # elephant
+	"P": Color("aa0055"),  # wine
+	"Q": Color("ffee66"),  # money
+	"R": Color("cccccc"),  # plane
+	"S": Color("55ff55"),  # Lemming
 }
+
+# Per-letter caches so every pickup of the same kind - in the corridor and as
+# wagon cargo in train_view.gd - shares one Texture2D and one Material
+# instead of paying for a fresh resource per instance.
+static var _item_textures: Dictionary = {}
+static var _item_materials: Dictionary = {}
+static var _item_quad_mesh: QuadMesh
 
 
 static func cell_center(c: Vector2i) -> Vector3:
 	return Vector3(c.x * CELL_SIZE, 0.0, c.y * CELL_SIZE)
 
 
-static func mesh_for(shape_index: int) -> Mesh:
-	match shape_index:
-		0: return BoxMesh.new()
-		1: return SphereMesh.new()
-		2: return PrismMesh.new()
-		3: return CylinderMesh.new()
-		4: return CapsuleMesh.new()
-		_: return TorusMesh.new()
+static func item_texture(letter: String) -> Texture2D:
+	if not _item_textures.has(letter):
+		_item_textures[letter] = load("res://assets/items/%s.png" % letter)
+	return _item_textures[letter]
+
+
+static func item_material(letter: String) -> StandardMaterial3D:
+	if not _item_materials.has(letter):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = item_texture(letter)
+		# Pixel art: nearest filtering only, or the 8x-upscaled sprites blur.
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		# The sprites are hard-edged (fully opaque or fully transparent), so a
+		# scissor cutout avoids any blended-edge sorting artifacts between
+		# overlapping billboards.
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mat.alpha_scissor_threshold = 0.5
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_item_materials[letter] = mat
+	return _item_materials[letter]
+
+
+static func _item_quad() -> QuadMesh:
+	if _item_quad_mesh == null:
+		_item_quad_mesh = QuadMesh.new()
+		_item_quad_mesh.size = Vector2.ONE
+	return _item_quad_mesh
+
+
+# A camera-facing, nearest-filtered pixel-art billboard for an item letter -
+# Doom-pickup style. `size` is the on-screen edge length in world metres.
+# The quad mesh and the letter's material are both shared singletons, so
+# many pickups (and every wagon's cargo) cost one extra draw call each, not
+# one extra mesh/material each.
+static func make_item_sprite(letter: String, size: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _item_quad()
+	mi.material_override = item_material(letter)
+	mi.scale = Vector3(size, size, size)
+	return mi
 
 
 static func _colored(mesh: Mesh, color: Color) -> MeshInstance3D:
@@ -84,11 +130,10 @@ static func build(ld: LevelData) -> Node3D:
 		root.add_child(wall)
 
 	for c: Vector2i in ld.items:
-		var style: Array = ITEM_STYLES[ld.items[c]]
-		var item := _colored(mesh_for(style[0]), style[1])
+		var letter: String = ld.items[c]
+		var item := make_item_sprite(letter, ITEM_WORLD_SIZE)
 		item.name = "item_%d_%d" % [c.x, c.y]
-		item.position = cell_center(c) + Vector3(0.0, 1.0, 0.0)
-		item.scale = Vector3.ONE * 0.6
+		item.position = cell_center(c) + Vector3(0.0, ITEM_WORLD_Y, 0.0)
 		root.add_child(item)
 
 	var gate := _build_gate()
