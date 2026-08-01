@@ -4,8 +4,14 @@ extends Node3D
 signal ticked
 signal finished(won: bool)
 
-const START_DELAY := 1.0  # seconds of runway before the first tick; the first
-                           # tick itself lands at START_DELAY + tick_seconds
+const COUNTDOWN_STEPS := 3            # "3", "2", "1"
+const COUNTDOWN_STEP_SECONDS := 0.6   # one line to retune the countdown pace
+const START_DELAY := COUNTDOWN_STEP_SECONDS * COUNTDOWN_STEPS
+		# Seconds of runway before the first tick, derived from the countdown
+		# rather than a second hardcoded number: the visible 3-2-1 must finish
+		# exactly when the train starts moving, and deriving one from the
+		# other is the only way that can't drift out of sync. The first tick
+		# itself lands at START_DELAY + tick_seconds.
 
 var sim := TrainSim.new()
 var level: LevelData
@@ -62,6 +68,19 @@ func start_level(ld: LevelData) -> void:
 		# level this Game instance is restarting into (start_level can be
 		# called again on the same node, e.g. in tests).
 		_sfx.stop_all()
+
+
+## Number to show in the pre-level countdown: 3, 2, 1 while still counting
+## down, 0 once the runway has elapsed (the train is ticking or about to).
+## Purely presentational - reads _accum but never writes it, so displaying it
+## cannot perturb the tick cadence _accum drives. Freezes along with
+## everything else while get_tree().paused, since it is only ever advanced by
+## _process(delta), same as the tick accumulator itself.
+func countdown_number() -> int:
+	var elapsed := _accum + START_DELAY
+	if elapsed >= START_DELAY:
+		return 0
+	return COUNTDOWN_STEPS - int(elapsed / COUNTDOWN_STEP_SECONDS)
 
 
 func _process(delta: float) -> void:

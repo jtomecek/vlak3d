@@ -1,12 +1,21 @@
 class_name Hud
 extends CanvasLayer
 
+# How long the "GO!" flash lingers after the countdown reaches 0, before the
+# countdown display hides for good. Purely cosmetic - unlike
+# Game.COUNTDOWN_STEP_SECONDS this does not gate the tick loop in any way, so
+# it has no effect on START_DELAY or on when the train actually starts moving.
+const GO_FLASH_SECONDS := 0.3
+
 var _game: Game
 var _minimap: Minimap
 var _label: Label
 var _flash: ColorRect
 var _flash_left := false
 var _flash_time := 0.0
+var _countdown: CenterContainer
+var _countdown_label: Label
+var _go_flash_time := 0.0
 
 
 func setup(game: Game) -> void:
@@ -34,6 +43,21 @@ func setup(game: Game) -> void:
 	pause.position = Vector2(-68, 60)
 	pause.pressed.connect(func() -> void: _game.show_pause())
 	add_child(pause)  # after catcher, so the button receives taps first
+	# PRESET_CENTER only moves the anchors; the label's top-left would land on
+	# the screen centre and the text would spill down-right. A full-rect
+	# CenterContainer centres by construction, at any screen size. Mouse
+	# filter is IGNORE (both on the container and the label) so the countdown
+	# never steals the tap-to-turn zones the catcher above covers.
+	_countdown = CenterContainer.new()
+	_countdown.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_countdown.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_countdown)  # after catcher, so it draws above the HUD/tap zones
+	_countdown_label = Label.new()
+	_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_countdown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_countdown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_countdown_label.add_theme_font_size_override("font_size", 140)
+	_countdown.add_child(_countdown_label)
 
 
 # Pure tap->turn mapping, split out from _on_touch so it is testable without a
@@ -77,6 +101,17 @@ func _process(delta: float) -> void:
 		return
 	_label.text = "Level %d    Items left: %d" % [
 		_game.level_number, _game.sim.remaining_items()]
+	var n := _game.countdown_number()
+	if n > 0:
+		_countdown_label.text = str(n)
+		_countdown.visible = true
+		_go_flash_time = GO_FLASH_SECONDS  # (re)arm the GO! flash for when n hits 0
+	elif _go_flash_time > 0.0:
+		_countdown_label.text = "GO!"
+		_countdown.visible = true
+		_go_flash_time -= delta
+	else:
+		_countdown.visible = false
 	if _flash_time > 0.0:
 		_flash_time -= delta
 		var w := _viewport_width()

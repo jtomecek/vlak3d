@@ -177,6 +177,94 @@ func test_show_pause_after_done_is_a_noop() -> void:
 	g.free()
 
 
+func test_countdown_shows_three_at_level_start() -> void:
+	var g := _game()
+	assert_eq(g.countdown_number(), 3, "countdown must start at 3")
+	g.free()
+
+
+func test_countdown_progresses_three_two_one() -> void:
+	var g := _game()
+	assert_eq(g.countdown_number(), 3)
+	g._process(Game.COUNTDOWN_STEP_SECONDS)
+	assert_eq(g.countdown_number(), 2, "drops to 2 after one step")
+	g._process(Game.COUNTDOWN_STEP_SECONDS)
+	assert_eq(g.countdown_number(), 1, "drops to 1 after two steps")
+	g.free()
+
+
+func test_countdown_reaches_zero_exactly_when_start_delay_elapses() -> void:
+	# Pinned against the constant (not a hardcoded 1.8) so retuning
+	# COUNTDOWN_STEP_SECONDS cannot silently break this relationship.
+	var g := _game()
+	g._process(Game.START_DELAY - EPS)
+	assert_true(g.countdown_number() > 0, "countdown still running just before START_DELAY")
+	g._process(EPS * 2.0)
+	assert_eq(g.countdown_number(), 0, "countdown finished once START_DELAY has elapsed")
+	g.free()
+
+
+func test_no_tick_fires_while_countdown_is_running() -> void:
+	var g := _game()
+	for i in Game.COUNTDOWN_STEPS:
+		g._process(Game.COUNTDOWN_STEP_SECONDS - EPS)
+		assert_true(g.countdown_number() > 0, "countdown still showing a digit")
+		assert_eq(g.sim.segments[0], Vector2i(5, 5), "train must not move during the countdown")
+		g._process(EPS)
+	assert_eq(g.countdown_number(), 0, "countdown has finished")
+	assert_eq(g.sim.segments[0], Vector2i(5, 5), "still no tick right as the countdown finishes")
+
+
+func test_first_tick_fires_immediately_after_countdown_completes() -> void:
+	# "Immediately" pinned against the real constants: the first tick lands at
+	# START_DELAY + tick_seconds, not at some hardcoded wall-clock time.
+	var g := _game()
+	g._process(Game.START_DELAY + EPS)
+	assert_eq(g.countdown_number(), 0, "countdown must have completed")
+	assert_eq(g.sim.segments[0], Vector2i(5, 5), "tick_seconds have not elapsed yet")
+	g._process(TrainSim.TICK_SECONDS)
+	assert_eq(g.sim.segments[0], Vector2i(6, 5), "first tick fires right after the countdown")
+	g.free()
+
+
+func test_countdown_resets_on_level_restart() -> void:
+	var g := _game()
+	g._process(Game.START_DELAY + TrainSim.TICK_SECONDS + EPS)
+	assert_eq(g.countdown_number(), 0, "countdown finished before the restart")
+	g.start_level(TestLevels.bordered())
+	assert_eq(g.countdown_number(), 3, "restarting a level (e.g. after a crash) shows the countdown again")
+	assert_eq(g.sim.segments[0], Vector2i(5, 5), "train back at its start position")
+	g.free()
+
+
+func test_countdown_length_is_independent_of_difficulty() -> void:
+	# Orientation time, not pacing: the countdown must take the same
+	# wall-clock time to finish at every speed tier, even though the tiers'
+	# own tick cadence (and so the first actual tick) differ.
+	var relaxed := Game.new()
+	relaxed.tick_seconds = Difficulty.seconds_per_cell(0)  # Relaxed: 0.28s/cell
+	relaxed.start_level(TestLevels.bordered())
+	var original := Game.new()
+	original.tick_seconds = Difficulty.seconds_per_cell(2)  # Original: 0.165s/cell
+	original.start_level(TestLevels.bordered())
+
+	relaxed._process(Game.START_DELAY - EPS)
+	original._process(Game.START_DELAY - EPS)
+	assert_true(relaxed.countdown_number() > 0, "relaxed: countdown not finished just before START_DELAY")
+	assert_true(original.countdown_number() > 0, "original: countdown not finished just before START_DELAY")
+
+	relaxed._process(EPS * 2.0)
+	original._process(EPS * 2.0)
+	assert_eq(relaxed.countdown_number(), 0, "relaxed: countdown finishes exactly at START_DELAY")
+	assert_eq(original.countdown_number(), 0, "original: countdown finishes at the same wall-clock moment")
+	# Neither has actually ticked yet at this instant - that's still governed
+	# by each tier's own tick_seconds, which the countdown must not affect.
+	assert_eq(relaxed.sim.segments[0], Vector2i(5, 5))
+	assert_eq(original.sim.segments[0], Vector2i(5, 5))
+	relaxed.free()
+	original.free()
+
+
 func test_show_pause_is_idempotent_when_overlay_already_up() -> void:
 	# _notification() (game.gd) routes four distinct lifecycle notifications to
 	# show_pause() - NOTIFICATION_APPLICATION_PAUSED, ..._FOCUS_OUT,
