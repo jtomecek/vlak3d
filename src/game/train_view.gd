@@ -4,6 +4,10 @@ extends Node3D
 const EYE_HEIGHT := 1.5
 const LEAN := 0.05
 
+# Visual layer carrying the player's own locomotive. Excluded from the cab
+# camera because you are sitting inside that engine; see setup().
+const LOCO_VISUAL_LAYER := 2
+
 # Wagon proportions, in world metres. CELL_SIZE is 2.0, so these leave
 # clearance on either side inside a corridor.
 const WAGON_BODY_SIZE := Vector3(1.1, 0.42, 1.5)
@@ -65,6 +69,14 @@ func setup(game: Game) -> void:
 		_camera.add_child(pillar)
 	_loco = _build_loco()
 	add_child(_loco)
+	# The player sits INSIDE this locomotive, so its own bodywork must not be
+	# drawn by the cab camera - the chimney rises to about eye height directly
+	# ahead and blocked the view down the corridor. The cab pillars and
+	# dashboard (children of the camera, above) already sell "you are in a
+	# cab". The mesh stays in the scene on its own visual layer so any future
+	# external/chase camera can still show the engine.
+	_set_layer_recursive(_loco, LOCO_VISUAL_LAYER)
+	_camera.set_cull_mask_value(LOCO_VISUAL_LAYER, false)
 
 
 static func _box_mesh() -> BoxMesh:
@@ -156,6 +168,16 @@ static func _build_wagon() -> Node3D:
 # it appears to ride in the open top of the car.
 static func wagon_cargo_y() -> float:
 	return WAGON_WHEEL_RADIUS * 1.1 + WAGON_BODY_SIZE.y + WAGON_CARGO_SIZE * 0.5
+
+
+## Moves every visual under `node` onto `layer` alone, so a camera can exclude
+## the whole assembly with one cull-mask bit.
+static func _set_layer_recursive(node: Node, layer: int) -> void:
+	if node is VisualInstance3D:
+		node.set_layer_mask_value(1, false)
+		node.set_layer_mask_value(layer, true)
+	for c in node.get_children():
+		_set_layer_recursive(c, layer)
 
 
 static func _build_loco() -> Node3D:
