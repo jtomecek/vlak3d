@@ -16,6 +16,15 @@ const HINT_MAX_LEVEL := 3
 const HINT_ALPHA := 0.35
 const HINT_FADE_SECONDS := 0.5
 
+# The pause button sits on top of the full-screen tap catcher, so a tap that
+# misses it by a few pixels used to fall through and be read as "turn right" -
+# a mis-tap did not merely fail, it steered the train into a wall. Give it a
+# real touch target, keep it clear of the display's notch/gesture inset, and
+# treat a halo around it as dead: a near miss does nothing at all.
+const PAUSE_SIZE := Vector2(96, 96)
+const PAUSE_EDGE_MARGIN := Vector2(40.0, 36.0)
+const PAUSE_DEAD_ZONE := 48.0
+
 var _game: Game
 var _minimap: Minimap
 var _label: Label
@@ -26,6 +35,7 @@ var _countdown: CenterContainer
 var _countdown_label: Label
 var _go_flash_time := 0.0
 var _hints: ArrowHints
+var _pause: Button
 
 
 # Semi-transparent left/right arrows painted over the two tap zones. Purely
@@ -73,13 +83,13 @@ func setup(game: Game) -> void:
 	_flash.color = Color(1, 1, 1, 0.0)
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flash)  # after catcher, so the flash draws above it
-	var pause := Button.new()
-	pause.text = "II"
-	pause.custom_minimum_size = Vector2(56, 44)
-	pause.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	pause.position = Vector2(-68, 60)
-	pause.pressed.connect(func() -> void: _game.show_pause())
-	add_child(pause)  # after catcher, so the button receives taps first
+	_pause = Button.new()
+	_pause.text = "II"
+	_pause.custom_minimum_size = PAUSE_SIZE
+	_pause.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_pause.position = _safe_pause_offset()
+	_pause.pressed.connect(func() -> void: _game.show_pause())
+	add_child(_pause)  # after catcher, so the button receives taps first
 	# PRESET_CENTER only moves the anchors; the label's top-left would land on
 	# the screen centre and the text would spill down-right. A full-rect
 	# CenterContainer centres by construction, at any screen size. Mouse
@@ -130,10 +140,40 @@ static func accepts_tap(event: InputEvent, emulating_mouse: bool) -> bool:
 	return false
 
 
+## Top-right offset for the pause button, clear of any notch/gesture inset the
+## display reports. Anchored top-right, so x is negative.
+func _safe_pause_offset() -> Vector2:
+	var inset := Vector2.ZERO
+	var safe := DisplayServer.get_display_safe_area()
+	var full := DisplayServer.screen_get_size()
+	# get_viewport() is null until this CanvasLayer is in the tree, which is
+	# the case in headless tests; fall back to the plain margin then.
+	var vp := get_viewport()
+	if vp == null:
+		return Vector2(-(PAUSE_SIZE.x + PAUSE_EDGE_MARGIN.x), PAUSE_EDGE_MARGIN.y)
+	var view := vp.get_visible_rect().size
+	if full.x > 0 and full.y > 0 and safe.size.x > 0:
+		var right_gap := float(full.x - (safe.position.x + safe.size.x))
+		inset = Vector2(right_gap * (view.x / float(full.x)),
+				float(safe.position.y) * (view.y / float(full.y)))
+	return Vector2(-(PAUSE_SIZE.x + PAUSE_EDGE_MARGIN.x + inset.x),
+			PAUSE_EDGE_MARGIN.y + inset.y)
+
+
+## True when a tap is on or near the pause button. Pure so it can be tested
+## without a live viewport.
+static func tap_is_dead(point: Vector2, pause_rect: Rect2, margin: float) -> bool:
+	return pause_rect.grow(margin).has_point(point)
+
+
 func _on_touch(event: InputEvent) -> void:
 	if not Hud.accepts_tap(event, Input.is_emulating_mouse_from_touch()):
 		return
 	var pressed_at: Vector2 = event.position
+	if _pause != null and Hud.tap_is_dead(pressed_at, _pause.get_global_rect(),
+			PAUSE_DEAD_ZONE):
+		# Missing the pause button must not steer the train.
+		return
 	var turn := Hud._turn_for_tap(pressed_at.x, _viewport_width())
 	_game.sim.queue_turn(turn)
 	_flash_left = turn == TrainSim.TURN_LEFT
