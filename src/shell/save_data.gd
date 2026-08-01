@@ -1,6 +1,7 @@
 extends Node
 
 var completed: Array[bool] = []
+var difficulty_index := Difficulty.DEFAULT_INDEX
 var _path := "user://save.json"
 
 
@@ -9,6 +10,7 @@ func setup(level_count: int, path := "user://save.json") -> void:
 	completed = []
 	completed.resize(level_count)
 	completed.fill(false)
+	difficulty_index = Difficulty.DEFAULT_INDEX
 	var f := FileAccess.open(_path, FileAccess.READ)
 	if f == null:
 		return
@@ -23,16 +25,31 @@ func setup(level_count: int, path := "user://save.json") -> void:
 		# - worse than the clean reset a corrupt file is supposed to produce.
 		if typeof(v) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
 			completed[i] = bool(v)
+	# A save written before this feature existed has no "difficulty" key at
+	# all - that must load cleanly as Normal, same as an out-of-range or
+	# garbage value would. Difficulty.sanitize_index() covers both: doc.get()
+	# supplies DEFAULT_INDEX for the missing-key case, and sanitize_index()
+	# catches everything else (wrong type, negative, too large, non-integral).
+	difficulty_index = Difficulty.sanitize_index(doc.get("difficulty", Difficulty.DEFAULT_INDEX))
 
 
 func mark_complete(i: int) -> void:
 	if i >= 0 and i < completed.size():
 		completed[i] = true
+	_persist()
+
+
+func set_difficulty(i: int) -> void:
+	difficulty_index = Difficulty.sanitize_index(i)
+	_persist()
+
+
+func _persist() -> void:
 	var f := FileAccess.open(_path, FileAccess.WRITE)
 	if f == null:
-		push_error("Save.mark_complete: failed to open %s for writing" % _path)
+		push_error("Save: failed to open %s for writing" % _path)
 		return
-	f.store_string(JSON.stringify({"completed": completed}))
+	f.store_string(JSON.stringify({"completed": completed, "difficulty": difficulty_index}))
 	f.close()
 
 

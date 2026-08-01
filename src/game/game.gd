@@ -5,10 +5,18 @@ signal ticked
 signal finished(won: bool)
 
 const START_DELAY := 1.0  # seconds of runway before the first tick; the first
-                           # tick itself lands at START_DELAY + TICK_SECONDS
+                           # tick itself lands at START_DELAY + tick_seconds
 
 var sim := TrainSim.new()
 var level: LevelData
+# Seconds per grid cell, i.e. how often _process() calls sim.tick(). This is
+# presentation-layer pacing, not simulation state - TrainSim is tick-based and
+# has no notion of wall-clock time. Defaults to TrainSim.TICK_SECONDS (the
+# original 1993 cadence) so callers that skip _ready() - unit tests included -
+# get the historical, well-understood pace unless they opt into something
+# else. _ready() overwrites this from the player's saved difficulty before
+# the level actually starts.
+var tick_seconds := TrainSim.TICK_SECONDS
 var tick_alpha := 0.0
 var prev_segments: Array[Vector2i] = []
 var prev_heading := Vector2i.RIGHT
@@ -64,15 +72,15 @@ func _process(delta: float) -> void:
 	# hitch, GC pause) must not run a pile of blind ticks with no player input.
 	# The tiny epsilon keeps the clamped value from landing exactly on a
 	# tick-multiple float boundary, where repeated subtraction of
-	# TICK_SECONDS can round down and silently drop the last tick.
-	_accum = minf(_accum, TrainSim.TICK_SECONDS * 3.0 + 0.000001)
-	while _accum >= TrainSim.TICK_SECONDS and not _done:
-		_accum -= TrainSim.TICK_SECONDS
+	# tick_seconds can round down and silently drop the last tick.
+	_accum = minf(_accum, tick_seconds * 3.0 + 0.000001)
+	while _accum >= tick_seconds and not _done:
+		_accum -= tick_seconds
 		_step()
 	# Once _done, _step() has already settled tick_alpha (see below) - leave it
 	# alone, or this leftover-accumulator recompute would immediately stomp it.
 	if not _done:
-		tick_alpha = clampf(_accum / TrainSim.TICK_SECONDS, 0.0, 1.0) if _accum > 0.0 else 0.0
+		tick_alpha = clampf(_accum / tick_seconds, 0.0, 1.0) if _accum > 0.0 else 0.0
 
 
 func _step() -> void:
@@ -185,6 +193,12 @@ func _save() -> Node:
 
 func _ready() -> void:
 	level_number = _session().level_index + 1
+	# Read once, when the level starts - see the tick_seconds field comment.
+	# Save is a Node autoload (not something start_level() can reach on its
+	# own; start_level() is also called directly by tests with no live
+	# SceneTree), so the difficulty lookup happens here in _ready() rather
+	# than inside start_level() itself.
+	tick_seconds = Difficulty.seconds_per_cell(_save().difficulty_index)
 	start_level(_levels_db().get_level(_session().level_index))
 	finished.connect(_on_finished)
 

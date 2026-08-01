@@ -23,6 +23,36 @@ func test_one_tick_advances_one_cell() -> void:
 	g.free()
 
 
+func test_tick_interval_follows_selected_difficulty() -> void:
+	# Game must take its cadence from the selected speed tier rather than
+	# hardcoding TrainSim.TICK_SECONDS. Set tick_seconds directly (the field
+	# _ready() would otherwise populate from Save/Difficulty, but start_level()
+	# here is driven headlessly, same as every other test in this file) and
+	# check ticks actually land on that interval rather than the default one.
+	var g := Game.new()
+	g.tick_seconds = Difficulty.seconds_per_cell(0)  # Relaxed: 0.28s/cell
+	g.start_level(TestLevels.bordered())
+	g._process(Game.START_DELAY)
+	assert_eq(g.sim.segments[0], Vector2i(5, 5), "no tick yet during start delay")
+	# One default-speed tick (TICK_SECONDS = 0.165s) must NOT be enough time
+	# at the slower Relaxed cadence.
+	g._process(TrainSim.TICK_SECONDS + EPS)
+	assert_eq(g.sim.segments[0], Vector2i(5, 5), "0.165s must not be enough at 0.28s/cell")
+	# The remainder to reach a full Relaxed cell.
+	g._process(g.tick_seconds - TrainSim.TICK_SECONDS + EPS)
+	assert_eq(g.sim.segments[0], Vector2i(6, 5), "one full 0.28s cell elapsed")
+	g.free()
+
+
+func test_tick_seconds_defaults_to_train_sim_tick_seconds() -> void:
+	# Callers that never call _ready() (every headless test in this suite,
+	# including the 50-level fidelity replay) must keep getting the original
+	# 1993 cadence unless they explicitly opt into something else.
+	var g := Game.new()
+	assert_eq(g.tick_seconds, TrainSim.TICK_SECONDS)
+	g.free()
+
+
 func test_long_frame_catches_up_multiple_ticks() -> void:
 	# A dropped frame must not silently swallow ticks - the sim would then run
 	# slower than the original's 0.165s cadence whenever the device stutters.

@@ -27,3 +27,27 @@ func _ready() -> void:
 	play.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://src/shell/level_select.tscn"))
 	box.add_child(play)
+
+	var speed_label := Label.new()
+	speed_label.text = "Speed"
+	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(speed_label)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
+	# A ButtonGroup makes the buttons behave as radio buttons - selecting one
+	# un-presses the others - and Godot's default theme renders the pressed
+	# state visibly differently, satisfying "current selection visually
+	# distinct" without any bespoke styling.
+	var group := ButtonGroup.new()
+	for i in Difficulty.TIERS.size():
+		var b := Button.new()
+		b.text = Difficulty.TIERS[i]["name"]
+		b.custom_minimum_size = Vector2(150, 48)
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = i == Save.difficulty_index
+		var idx := i
+		b.pressed.connect(func() -> void: Save.set_difficulty(idx))
+		row.add_child(b)
