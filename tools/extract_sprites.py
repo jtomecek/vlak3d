@@ -122,6 +122,13 @@ def write_icons(loco: Image.Image, dst: Path) -> None:
     Image.new("RGBA", (ADAPTIVE_SIZE, ADAPTIVE_SIZE), ICON_BG).save(
         dst / "icon_background.png"
     )
+
+    # App Store marketing icon: 1024x1024 and **no alpha channel** - App Store
+    # Connect rejects icons that carry transparency, even if fully opaque.
+    ios = Image.new("RGB", (1024, 1024), ICON_BG[:3])
+    art = fitted(loco, 1024, 0.78)
+    ios.paste(art, (0, 0), art)
+    ios.save(dst / "icon_ios_1024.png")
     print(f"wrote icon.png (512), icon_foreground.png and icon_background.png "
           f"({ADAPTIVE_SIZE}, art at {int(ADAPTIVE_SAFE_FRACTION * 100)}% for the mask safe zone)")
 

@@ -59,6 +59,108 @@ godot --headless --path . --export-debug "Android" build/vlak3d.apk
 adb install -r build/vlak3d.apk
 ```
 
+## iOS
+
+### What you cannot do on Linux
+
+Godot can generate the **Xcode project** on any platform, but turning that into
+an installable `.ipa` requires **Xcode on macOS**. There is no way around this;
+Apple's toolchain is Mac-only. So the flow is two-stage: export here, build
+there. (You can also just do both stages on the Mac.)
+
+You also need an **Apple Developer Program** membership (99 USD/year). Without
+it you can run on your own device for 7 days at a time, but you cannot ship.
+
+### 1. Get your Team ID
+
+Sign in at <https://developer.apple.com/account> → **Membership details**.
+The Team ID is a 10-character string like `A1B2C3D4E5`.
+
+Godot refuses to export without it — the error is:
+
+    ERROR: Cannot export project with preset "iOS" due to configuration errors:
+    App Store Team ID not specified.
+
+### 2. Set it in the export preset
+
+In `export_presets.cfg`, under `[preset.1.options]`:
+
+```ini
+application/app_store_team_id="A1B2C3D4E5"
+application/bundle_identifier="cz.tomecek.vlak3d"
+```
+
+The bundle identifier must match an App ID registered to your team. Create one
+at **Certificates, Identifiers & Profiles → Identifiers** if it does not exist.
+
+### 3. Export the Xcode project
+
+```bash
+mkdir -p build/ios
+godot --headless --path . --export-release "iOS" build/ios/vlak3d.xcodeproj
+```
+
+This writes an Xcode project plus the packaged game data. Copy the whole
+`build/ios/` directory to the Mac.
+
+### 4. Build on the Mac
+
+```bash
+open build/ios/vlak3d.xcodeproj
+```
+
+In Xcode:
+
+1. Select the project → **Signing & Capabilities** → tick *Automatically manage
+   signing* and pick your team.
+2. Set the deployment target if prompted (Godot 4.7 requires iOS 12+).
+3. **Product → Archive**, then **Distribute App → App Store Connect**.
+
+For a quick on-device test instead, select your iPhone as the run target and
+press ⌘R.
+
+### 5. App Store Connect
+
+Create the app at <https://appstoreconnect.apple.com> with the same bundle
+identifier, then upload the archive from Xcode's Organizer.
+
+Assets you will need there:
+
+- **1024×1024 icon, no alpha channel** — `assets/icon_ios_1024.png`.
+  App Store Connect rejects icons containing transparency, even fully opaque
+  ones, which is why this is a separate file from the Android icon.
+- **Screenshots** — `build/store/` holds 1920×1080 landscape shots. Apple wants
+  device-specific sizes (6.9" and 6.5" iPhone at minimum); rescale or re-capture
+  with `--resolution` to match.
+- **Privacy policy URL** — <https://tomeczech.cz/privacy-vlak3d.html>
+- **Privacy nutrition label** — *Data Not Collected*. No App Tracking
+  Transparency prompt is needed because the game does no tracking.
+
+### Renderer note, worth deciding before you ship
+
+`project.godot` sets:
+
+```ini
+renderer/rendering_method.mobile="gl_compatibility"
+```
+
+That override was added so the game would run on the Android emulator, whose
+Vulkan swapchain cannot present. **It applies to every mobile platform,
+including iOS**, where it means OpenGL ES — which Apple has deprecated in
+favour of Metal. It still works and the App Store does not reject it, but
+Godot's `mobile` renderer uses Metal and is the better long-term choice on
+Apple hardware.
+
+Options, in order of preference:
+
+1. Set the override per-platform so Android keeps `gl_compatibility` and iOS
+   uses `mobile`, if your Godot version supports an `.ios` feature-tag
+   override for this setting — verify in the editor rather than assuming.
+2. Drop the override entirely and use `mobile` everywhere. Real Android
+   devices handle Vulkan fine; only the emulator does not, so you would lose
+   emulator testing.
+3. Leave it as-is. Simplest, works today, revisit if Apple removes OpenGL ES.
+
 ## Store assets
 
 Generated into `build/store/` (gitignored): seven 1920x1080 screenshots, the
