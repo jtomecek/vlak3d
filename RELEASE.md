@@ -83,12 +83,22 @@ Godot refuses to export without it — the error is:
 
 ### 2. Set it in the export preset
 
-In `export_presets.cfg`, under `[preset.1.options]`:
+The repository contains `export_presets.cfg.template` with a placeholder. Copy
+it and fill in your Team ID:
+
+```bash
+cp export_presets.cfg.template export_presets.cfg
+```
+
+Then edit `export_presets.cfg`, under `[preset.1.options]`:
 
 ```ini
 application/app_store_team_id="A1B2C3D4E5"
 application/bundle_identifier="cz.tomecek.vlak3d"
 ```
+
+The real `export_presets.cfg` is gitignored to keep your Team ID out of the
+repository.
 
 The bundle identifier must match an App ID registered to your team. Create one
 at **Certificates, Identifiers & Profiles → Identifiers** if it does not exist.

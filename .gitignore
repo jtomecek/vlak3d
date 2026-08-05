@@ -5,3 +5,4 @@ tools/original/
 android/
 *.keystore
 *.jks
+export_presets.cfg
