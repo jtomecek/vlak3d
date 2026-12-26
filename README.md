@@ -25,10 +25,11 @@ drive its train from start to gate:
 tests/test_solutions_replay.gd
 ```
 
-If any rule diverges from the 1993 original — tick timing, wagon lag,
+If a rule the solutions exercise diverges from the 1993 original — wagon lag,
 collision boundaries, gate behaviour — a solution derails and the suite fails.
 
-**Known limits of that gate.** Mutation testing showed it does *not* catch two
+**Known limits of that gate.** It replays ticks, not seconds, so it says nothing
+about real-time speed. Mutation testing showed it does *not* catch two
 specific rule inversions: including the tail in the self-collision check, and
 opening the gate one item early. The author's own solutions are efficient
 routes that never enter those situations. The simulation unit tests in
@@ -37,13 +38,14 @@ as "covered by the replay".
 
 ## Architecture
 
-Three layers, with strictly one-way visibility (shell → presentation → sim):
+Three layers that see only downwards (shell → presentation → sim), enforced by
+`tests/test_layers.gd`:
 
 | Path | Role |
 |---|---|
 | `src/sim/` | Pure simulation of the 1993 rules. No scene tree, no rendering, no autoloads. `TrainSim` counts *ticks*, not seconds. |
-| `src/game/` | Presentation: 3D world, first-person cab camera, minimap, HUD, PC-speaker sound. Reads sim state, never mutates it. |
-| `src/shell/` | Title screen, level select, save data, overlays. |
+| `src/game/` | Presentation: 3D world, first-person cab camera, minimap, HUD, PC-speaker sound. Drives the sim only through `load_level()`, `queue_turn()` and `tick()`. |
+| `src/shell/` | Title screen, level select, the level screen that runs a game, save data, overlays. |
 | `tools/` | One-off extractors that decode the original game's data. |
 
 Keeping the simulation time-agnostic is what allows selectable train speeds
@@ -91,6 +93,11 @@ The PC-speaker sounds in `src/game/sfx.gd` are reproduced from the divisor
 tables in the original assembly — the locomotive chuff is `166, 254, 365`, three
 DOS timer ticks at 18.2 Hz, which is exactly one train step. Němeček tuned the
 chuff to the train's cadence, and that relationship is preserved here.
+
+## Documentation
+
+Docs for agents and contributors changing the code are indexed in
+[docs/agentic/README.md](docs/agentic/README.md).
 
 ## Credits
 

@@ -4,30 +4,9 @@ Carried out of the task-by-task and whole-branch reviews. Nothing here blocks
 play; the branch merged with 64 tests green and the 50-level fidelity gate
 passing. Ordered roughly by value.
 
-## 1. `Game` reaches into the shell layer (architectural, do this first)
+## 1. `Game` reaches into the shell layer (done)
 
-`src/game/game.gd` pulls the level from `LevelsDb`/`Session`, writes progress via
-`Save`, and drives scene transitions to `res://src/shell/*.tscn`. That inverts
-the intended one-way direction (shell → presentation → sim) and makes `Game` a
-god object: fixed-tick loop, world sync, input, pause UI, crash animation, save
-persistence and scene routing in one file.
-
-It is also the *root cause* of two other symptoms:
-
-- **Circular static typing.** `Game` holds typed refs to `TrainView`/`Hud`, which
-  hold typed refs back to `Game`. This breaks bare autoload identifiers in
-  `game.gd` under the headless test bootstrap — deterministically: 17 script
-  errors and 39 assertions silently skipped.
-- **Two conventions for one operation.** `game.gd` therefore reaches autoloads
-  via `get_node("/root/...")` helpers while `src/shell/*.gd` uses bare
-  identifiers. A contributor copying the wrong one silently reintroduces the
-  breakage.
-
-**Fix:** `Game` already declares a `finished(won)` signal. Have it emit and stop
-there; move save/unlock/scene-routing into a shell-owned controller. That removes
-the shell dependency, the circular typing and the convention split in one change.
-Prefer this over the narrower "extract a read-only context object" — that treats
-the symptom.
+Moved into `src/shell/level_screen.gd`; `tests/test_layers.gd` keeps it that way.
 
 ## 2. `LevelsDb` validates document shape but not per-level shape
 
@@ -38,14 +17,12 @@ mismatch at `LevelData.from_dict` instead of setting `load_error`, so the title
 screen still offers PLAY. Only reachable with a hand-corrupted `levels.json`.
 `tests/test_levels_db.gd` covers the top-level cases and is the place to extend.
 
-## 3. Pause reentrancy is guarded but not fully tested
+## 3. Pause on a real device
 
-`show_pause()` now early-returns on `_done` or an existing `_pause_overlay`, and
-`_resume()` clears the reference. The regression test seeds `_pause_overlay`
-directly rather than driving two real lifecycle notifications, because an
-unparented `Game` cannot call `get_tree()`. The real Android double-notification
-sequence (`APPLICATION_FOCUS_OUT` + `APPLICATION_PAUSED` co-firing) is unverified
-off-device — worth confirming on hardware.
+Losing focus used to pause the game without showing the pause overlay, because
+the engine refuses `add_child()` while delivering that notification. The overlay
+is now built in advance, and `tests/test_level_screen.gd` covers it. The real
+Android sequence is still worth confirming on hardware.
 
 ## 4. Rendering and perf (pull these first if the device test shows frame drops)
 
@@ -54,9 +31,8 @@ off-device — worth confirming on hardware.
   defeating instancing and batching. Hoisting one shared mesh + material out of
   the loop is a few lines.
 - `src/game/minimap.gd` calls `queue_redraw()` every frame rather than per sim
-  tick. `Game` already declares a `ticked` signal with **zero subscribers** —
-  connecting the minimap to it fixes the redraw cost and gives the dead signal a
-  purpose.
+  tick. Connecting it to `Game`'s `ticked` signal, which `Sfx` already uses, fixes
+  the redraw cost.
 - `src/game/game.gd` `_sync_world` re-parses `item_%d_%d` node names back into
   `Vector2i` every tick, scanning all world children. Have `WorldBuilder.build`
   return a `{Vector2i: Node3D}` item map instead.
@@ -73,9 +49,9 @@ both through it.
 - `src/game/world_builder.gd` attaches `gate_view.gd` via a hardcoded
   `load()` path and it has no `class_name`, so `game.gd` makes an untyped
   duck-typed `set_open()` call. Give it `class_name GateView`.
-- `LevelsDb._ready()` calls `Save.setup()`, an undocumented ordering dependency
-  on the autoload list in `project.godot`. Reordering those lines silently breaks
-  progress. Have `Save` size itself lazily, or make the dependency explicit.
+- `LevelsDb._ready()` calls `Save.setup()`, an implicit dependency on
+  `Save` being an autoload. Their order in `project.godot` does not matter (tested
+  on Godot 4.7.1). Have `Save` size itself lazily, or make the dependency explicit.
 - `minimap.gd` keeps its own wall/gate palette while sourcing item colours from
   `WorldBuilder.ITEM_STYLES`. Walls are defined twice, in slightly different
   browns.
@@ -90,21 +66,13 @@ both through it.
 - `src/shell/save_data.gd` `is_unlocked(0)` returns true even when `completed` is
   empty; the `i > 0` in the following return is unreachable-redundant.
 - `src/game/hud.gd` `_label` uses a fixed `-220` offset with no width clamp
-  ("Level 50    Items left: 34" is near that budget), and there is no safe-area
-  inset handling for notched devices. The tap-feedback flash is 60px wide but the
+  ("Level 50    Items left: 34" is near that budget), and it ignores the safe
+  area on notched devices (the pause button and level select's Back respect it). The tap-feedback flash is 60px wide but the
   real turn zone is the full half-screen — the affordance misrepresents the hit
   area.
-- `export_presets.cfg` hardcodes `/home/adray/.android/debug.keystore` and
-  debug-signs. Fine for sideloading, not portable, and there is no release-signing
-  path — this APK cannot go to Play as-is. Also `screen/orientation=0` (landscape)
-  in the preset vs `window/handheld/orientation=4` (sensor landscape) in
+- `screen/orientation=0` (landscape) in the Android presets of
+  `export_presets.cfg` vs `window/handheld/orientation=4` (sensor landscape) in
   `project.godot`.
-
-## Open decision for the user
-
-`TrainView.LEAN = 0.12` gives roughly 11° of camera roll per corner. A reviewer
-recommended reducing it to 0.03–0.05 for mobile motion comfort; the decision was
-to keep it and judge it on a real device first. One constant, `src/game/train_view.gd`.
 
 ## Known limit of the fidelity gate (documented, not a defect)
 

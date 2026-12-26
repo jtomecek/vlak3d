@@ -45,12 +45,24 @@ func set_difficulty(i: int) -> void:
 
 
 func _persist() -> void:
-	var f := FileAccess.open(_path, FileAccess.WRITE)
+	# Write beside the save and rename over it. Writing in place truncates the
+	# file first, so an app killed at that moment would lose all progress.
+	var tmp := _path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
-		push_error("Save: failed to open %s for writing" % _path)
+		push_error("Save: failed to open %s for writing" % tmp)
 		return
-	f.store_string(JSON.stringify({"completed": completed, "difficulty": difficulty_index}))
+	var stored := f.store_string(
+			JSON.stringify({"completed": completed, "difficulty": difficulty_index}))
+	f.flush()
+	stored = stored and f.get_error() == OK
 	f.close()
+	if not stored:
+		push_error("Save: failed to write %s" % tmp)
+		return
+	var err := DirAccess.rename_absolute(tmp, _path)
+	if err != OK:
+		push_error("Save: failed to replace %s (error %d)" % [_path, err])
 
 
 func is_unlocked(i: int) -> bool:
