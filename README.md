@@ -92,6 +92,11 @@ tables in the original assembly — the locomotive chuff is `166, 254, 365`, thr
 DOS timer ticks at 18.2 Hz, which is exactly one train step. Němeček tuned the
 chuff to the train's cadence, and that relationship is preserved here.
 
+## Documentation
+
+Docs for agents and contributors changing the code are indexed in
+[docs/agentic/README.md](docs/agentic/README.md).
+
 ## Credits
 
 **Miroslav Němeček** — the original *Vlak* (1993), its levels, artwork and
