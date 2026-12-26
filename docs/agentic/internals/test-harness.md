@@ -19,6 +19,6 @@ The base class and the ready-made test level are in [../building-blocks.md](../b
 - **A runtime error ends the test method early without a failed check.** GDScript has no exceptions, so the runner prints `ok`; only the wrapper's output scan catches it.
 - **A test with no assertions passes.** The runner does not check for that.
 - **There is no setup, teardown or `await`.** Methods are called synchronously, and nodes must be freed by hand.
-- **`Game` in tests is not in the scene tree.** `_ready` does not run, and calling `show_pause` on a running level hangs the engine, according to the comment in `tests/test_game.gd`. Pause, overlays and saving after a win therefore have no end-to-end test.
+- **`Game` in tests is not in the scene tree.** `_ready` does not run, and calling `show_pause` on a running level hangs the engine, according to the comment in `tests/test_game.gd`. Pause and overlays therefore have no end-to-end test. Saving a win is tested through a `Game` subclass that overrides `_save` and `_session`, which does not cover the signal connection in `_ready`.
 - **Drive `Game` in several `_process` calls.** One call runs at most three ticks.
 - **Use a separate `user://` path in save tests**, as the existing ones do, so they do not touch real progress.

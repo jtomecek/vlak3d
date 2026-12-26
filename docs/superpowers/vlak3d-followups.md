@@ -54,9 +54,8 @@ off-device — worth confirming on hardware.
   defeating instancing and batching. Hoisting one shared mesh + material out of
   the loop is a few lines.
 - `src/game/minimap.gd` calls `queue_redraw()` every frame rather than per sim
-  tick. `Game` already declares a `ticked` signal with **zero subscribers** —
-  connecting the minimap to it fixes the redraw cost and gives the dead signal a
-  purpose.
+  tick. Connecting it to `Game`'s `ticked` signal, which `Sfx` already uses, fixes
+  the redraw cost.
 - `src/game/game.gd` `_sync_world` re-parses `item_%d_%d` node names back into
   `Vector2i` every tick, scanning all world children. Have `WorldBuilder.build`
   return a `{Vector2i: Node3D}` item map instead.
@@ -73,9 +72,9 @@ both through it.
 - `src/game/world_builder.gd` attaches `gate_view.gd` via a hardcoded
   `load()` path and it has no `class_name`, so `game.gd` makes an untyped
   duck-typed `set_open()` call. Give it `class_name GateView`.
-- `LevelsDb._ready()` calls `Save.setup()`, an undocumented ordering dependency
-  on the autoload list in `project.godot`. Reordering those lines silently breaks
-  progress. Have `Save` size itself lazily, or make the dependency explicit.
+- `LevelsDb._ready()` calls `Save.setup()`, an implicit dependency on
+  `Save` being an autoload. Their order in `project.godot` does not matter (tested
+  on Godot 4.7.1). Have `Save` size itself lazily, or make the dependency explicit.
 - `minimap.gd` keeps its own wall/gate palette while sourcing item colours from
   `WorldBuilder.ITEM_STYLES`. Walls are defined twice, in slightly different
   browns.
@@ -90,21 +89,13 @@ both through it.
 - `src/shell/save_data.gd` `is_unlocked(0)` returns true even when `completed` is
   empty; the `i > 0` in the following return is unreachable-redundant.
 - `src/game/hud.gd` `_label` uses a fixed `-220` offset with no width clamp
-  ("Level 50    Items left: 34" is near that budget), and there is no safe-area
-  inset handling for notched devices. The tap-feedback flash is 60px wide but the
+  ("Level 50    Items left: 34" is near that budget), and it ignores the safe
+  area on notched devices (the pause button and level select's Back respect it). The tap-feedback flash is 60px wide but the
   real turn zone is the full half-screen — the affordance misrepresents the hit
   area.
-- `export_presets.cfg` hardcodes `/home/adray/.android/debug.keystore` and
-  debug-signs. Fine for sideloading, not portable, and there is no release-signing
-  path — this APK cannot go to Play as-is. Also `screen/orientation=0` (landscape)
-  in the preset vs `window/handheld/orientation=4` (sensor landscape) in
+- `screen/orientation=0` (landscape) in the Android presets of
+  `export_presets.cfg` vs `window/handheld/orientation=4` (sensor landscape) in
   `project.godot`.
-
-## Open decision for the user
-
-`TrainView.LEAN = 0.12` gives roughly 11° of camera roll per corner. A reviewer
-recommended reducing it to 0.03–0.05 for mobile motion comfort; the decision was
-to keep it and judge it on a real device first. One constant, `src/game/train_view.gd`.
 
 ## Known limit of the fidelity gate (documented, not a defect)
 

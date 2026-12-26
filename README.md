@@ -25,10 +25,11 @@ drive its train from start to gate:
 tests/test_solutions_replay.gd
 ```
 
-If any rule diverges from the 1993 original — tick timing, wagon lag,
+If a rule the solutions exercise diverges from the 1993 original — wagon lag,
 collision boundaries, gate behaviour — a solution derails and the suite fails.
 
-**Known limits of that gate.** Mutation testing showed it does *not* catch two
+**Known limits of that gate.** It replays ticks, not seconds, so it says nothing
+about real-time speed. Mutation testing showed it does *not* catch two
 specific rule inversions: including the tail in the self-collision check, and
 opening the gate one item early. The author's own solutions are efficient
 routes that never enter those situations. The simulation unit tests in
@@ -37,12 +38,14 @@ as "covered by the replay".
 
 ## Architecture
 
-Three layers, with strictly one-way visibility (shell → presentation → sim):
+Three layers, intended to see only downwards (shell → presentation → sim). The
+simulation depends on nothing above it; the one exception is `src/game/game.gd`,
+which still uses the shell for level choice, saving and scene changes:
 
 | Path | Role |
 |---|---|
 | `src/sim/` | Pure simulation of the 1993 rules. No scene tree, no rendering, no autoloads. `TrainSim` counts *ticks*, not seconds. |
-| `src/game/` | Presentation: 3D world, first-person cab camera, minimap, HUD, PC-speaker sound. Reads sim state, never mutates it. |
+| `src/game/` | Presentation: 3D world, first-person cab camera, minimap, HUD, PC-speaker sound. Drives the sim only through `load_level()`, `queue_turn()` and `tick()`. |
 | `src/shell/` | Title screen, level select, save data, overlays. |
 | `tools/` | One-off extractors that decode the original game's data. |
 

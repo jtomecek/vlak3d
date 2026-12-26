@@ -37,8 +37,8 @@ Registered in `project.godot` in this order:
 ## Traps
 
 - **The difficulty tiers are pinned by `tests/test_difficulty.gd`**, which also ties the last tier to `TrainSim.TICK_SECONDS`. Their order is part of the save format.
-- **`LevelsDb` depends on `Save` being an autoload**, because its `_ready` looks it up by path. The order of the two does not matter: with them swapped, a saved game still loaded (verified 2026-12-26 via a headless run on Godot 4.7.1). Item 6 of `docs/superpowers/vlak3d-followups.md` says otherwise.
-- **The write is not atomic.** `_persist` truncates the file and then writes, so a crash in between can leave a corrupt save, which loads as fresh progress.
+- **`LevelsDb` depends on `Save` being an autoload**, because its `_ready` looks it up by path. The order of the two does not matter: with them swapped, a saved game still loaded (verified 2026-12-26 via a headless run on Godot 4.7.1).
+- **Keep the write atomic.** `_persist` writes `save.json.tmp` and renames it over `save.json`. Writing in place truncates the file first, so a kill at that moment would lose all progress.
 - **Fewer levels means lost progress.** `setup` cuts `completed` to the level count, and the next write stores the shorter list.
 - **Android Back must be handled per screen**, because `project.godot` sets `quit_on_go_back=false`. Level select and `Game` handle it; the title screen does not, so Back does nothing there.
 - **Keep buttons away from screen edges.** Android's edge gestures swallow taps there; level select insets its Back button with `_safe_top_left`.
