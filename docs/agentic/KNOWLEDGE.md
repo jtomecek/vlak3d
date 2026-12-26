@@ -84,9 +84,9 @@ Both Android presets build `arm64-v8a` and `x86_64`, under the ID `cz.tomecek.vl
 - **Store status:** RELEASE.md records that Google Play rejected a first, debug-signed upload.
   Whether a later one was accepted is unverified.
   <!-- unconfirmed: whether the app is live on Google Play; the repo has no record of it -->
-- **`build/` leaks into exports:** no preset's `exclude_filter` lists `build/*`. The local APK
-  and release AAB both contain `build/store/` import files and store-listing translations
-  (verified 2026-12-26 via `unzip -l`).
+- **Old local builds contain store files:** the APK and release AAB in `build/` predate the
+  `build/*` export filter and hold `build/store/` import files and store-listing translations
+  (verified 2026-12-26 via `unzip -l`). Export again before uploading.
 - **Version code:** the Android presets set no version. The local APK has `versionCode` 1 and
   `versionName` 1.0.0 (verified 2026-12-26 via `aapt dump badging`).
 

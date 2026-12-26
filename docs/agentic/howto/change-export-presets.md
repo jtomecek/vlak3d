@@ -21,7 +21,7 @@ be made more than once. Building and signing a release is in
 2. **Edit each one.** Filters go in `[preset.N]`, platform settings in `[preset.N.options]`:
 
    ```ini
-   exclude_filter="tools/*,docs/*,android/*,tests/*,run_tests.sh"
+   exclude_filter="build/*,tools/*,docs/*,android/*,tests/*,run_tests.sh"
    ```
 
    ```ini
@@ -43,7 +43,7 @@ be made more than once. Building and signing a release is in
 
    ```bash
    godot --headless --path . --export-debug "Android" build/vlak3d.apk
-   unzip -l build/vlak3d.apk | grep -E 'assets/(tools|tests|docs|android)/'   # expect nothing
+   unzip -l build/vlak3d.apk | grep -E 'assets/(build|tools|tests|docs|android)/'   # expect nothing
    unzip -l build/vlak3d.apk | grep levels.json                             # expect one line
    ```
 
