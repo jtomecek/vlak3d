@@ -55,3 +55,19 @@ func test_save_with_wrong_element_types_does_not_throw() -> void:
 	assert_eq(s.completed[2], false, "non-scalar entry defaults to false")
 	assert_eq(s.completed.size(), 5, "list is fully sized, not truncated mid-loop")
 	s.free()
+
+
+func test_saving_never_modifies_the_old_file_in_place() -> void:
+	# Truncating save.json and then writing it leaves a window where a kill
+	# loses all progress. A handle opened on the old file before the save must
+	# still see the complete old contents: the new save has to arrive by rename.
+	var s := _fresh()
+	s.mark_complete(0)
+	var old_text := FileAccess.get_file_as_string(TEST_PATH)
+	var old_file := FileAccess.open(TEST_PATH, FileAccess.READ)
+	s.mark_complete(1)
+	assert_eq(old_file.get_as_text(), old_text, "old save must stay intact until replaced")
+	old_file.close()
+	assert_true(FileAccess.get_file_as_string(TEST_PATH) != old_text, "new save is in place")
+	assert_eq(FileAccess.file_exists(TEST_PATH + ".tmp"), false, "no temporary file left behind")
+	s.free()

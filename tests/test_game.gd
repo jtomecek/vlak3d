@@ -299,3 +299,44 @@ func test_show_pause_is_idempotent_when_overlay_already_up() -> void:
 	assert_eq(g._pause_overlay, stub, "existing overlay reference must be left untouched")
 	stub.free()
 	g.free()
+
+
+# Stands in for the autoloads, which do not exist in this harness. The save is
+# the real script on a test path, so real progress is never touched.
+class GameWithSave extends Game:
+	var save: Node
+	var session: Node
+
+	func _save() -> Node:
+		return save
+
+	func _session() -> Node:
+		return session
+
+
+func test_win_is_saved_on_the_winning_tick() -> void:
+	# The finish overlay waits 0.8 s; the save must not. Closing the app in
+	# that gap used to lose the win.
+	var path := "user://test_game_save.json"
+	DirAccess.remove_absolute(path)
+	var ld := TestLevels.bordered()
+	ld.items[Vector2i(6, 5)] = "A"
+	var g := GameWithSave.new()
+	g.save = load("res://src/shell/save_data.gd").new()
+	g.save.setup(5, path)
+	g.session = load("res://src/shell/session.gd").new()
+	g.session.level_index = 2
+	g.start_level(ld)
+	g.finished.connect(g._record_result)
+	g._process(Game.START_DELAY)
+	for i in 5:
+		g._process(TrainSim.TICK_SECONDS * 3.0 + EPS)
+	assert_eq(g.sim.phase, TrainSim.Phase.COMPLETE, "level should have completed")
+	var reloaded: Node = load("res://src/shell/save_data.gd").new()
+	reloaded.setup(5, path)
+	assert_eq(reloaded.completed[2], true, "win on disk as soon as the level completes")
+	reloaded.free()
+	g.save.free()
+	g.session.free()
+	g.free()
+	DirAccess.remove_absolute(path)

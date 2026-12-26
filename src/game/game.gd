@@ -219,7 +219,15 @@ func _ready() -> void:
 	# than inside start_level() itself.
 	tick_seconds = Difficulty.seconds_per_cell(_save().difficulty_index)
 	start_level(_levels_db().get_level(_session().level_index))
+	finished.connect(_record_result)
 	finished.connect(_on_finished)
+
+
+# Separate from _on_finished() so the win reaches disk on the winning tick: the
+# app may be closed during the pause before the finish overlay appears.
+func _record_result(won: bool) -> void:
+	if won:
+		_save().mark_complete(_session().level_index)
 
 
 func _on_finished(won: bool) -> void:
@@ -231,7 +239,6 @@ func _on_finished(won: bool) -> void:
 		tw.tween_property(_train_view, "position", Vector3.ZERO, 0.05)
 	await get_tree().create_timer(0.8).timeout
 	if won:
-		_save().mark_complete(_session().level_index)
 		var actions := {}
 		if _session().level_index + 1 < _levels_db().count():
 			actions["Next level"] = func() -> void:
