@@ -32,7 +32,7 @@ One repository, one deployable: the game. There is no server, and no CI workflow
 
 Inside the game, `src/sim/` holds the rules, `src/game/` the 3D view, HUD and sound, and
 `src/shell/` the menus, saves and autoloads. The screens run title -> level select -> game.
-The README calls the layering strictly one-way, but the code does not hold to it; see
+The layering is meant to be one-way, but `src/game/game.gd` breaks it; see
 [ARCHITECTURE.md](ARCHITECTURE.md#layers-as-they-are-today).
 
 The original game files are not in the repo. The [README](../../README.md) says how to fetch
