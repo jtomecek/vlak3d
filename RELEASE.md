@@ -25,6 +25,10 @@ so this is recoverable — but only if the app is enrolled.
 
 ## Building a release bundle
 
+First raise `version/code` in **both** Android presets of `export_presets.cfg`,
+and `version/name` to match. Google Play refuses a version code it has already
+seen. Code 1 (1.0.0) is used up; the presets are now at 2 (1.0.1).
+
 ```bash
 export JAVA_HOME=$(readlink -f $(which java) | sed 's|/bin/java||')
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/.android/vlak3d-upload.keystore"

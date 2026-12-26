@@ -15,7 +15,7 @@ be made more than once. Building and signing a release is in
    | Change | Presets |
    |---|---|
    | Files to leave out (`exclude_filter`) | All three |
-   | App ID, app name, architectures, launcher icons, orientation | `Android` and `Android AAB` |
+   | App ID, app name, architectures, launcher icons, orientation, `version/code`, `version/name` | `Android` and `Android AAB` |
    | Team ID, bundle identifier, iOS version | `iOS` |
 
 2. **Edit each one.** Filters go in `[preset.N]`, platform settings in `[preset.N.options]`:

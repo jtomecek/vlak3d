@@ -32,7 +32,7 @@ One repository, one deployable: the game. There is no server, and no CI workflow
 
 Inside the game, `src/sim/` holds the rules, `src/game/` the 3D view, HUD and sound, and
 `src/shell/` the menus, saves and autoloads. The screens run title -> level select -> game.
-The layering is meant to be one-way, but `src/game/game.gd` breaks it; see
+The layers see only downwards; see
 [ARCHITECTURE.md](ARCHITECTURE.md#layers-as-they-are-today).
 
 The original game files are not in the repo. The [README](../../README.md) says how to fetch
@@ -56,7 +56,7 @@ Nothing calls in over a network. The inputs are:
 |---|---|
 | Tap on the left or right half of the screen; pause button | `src/game/hud.gd::_on_touch`, `src/game/hud.gd::setup` |
 | Arrow keys, or A and D | `src/game/game.gd::_unhandled_input` |
-| Android Back, loss of focus, app paused | `src/game/game.gd::_notification` (pauses); `src/shell/level_select.gd::_notification` (Back returns to the title) |
+| Android Back, loss of focus, app paused | `src/shell/level_screen.gd::_notification` (pauses); `src/shell/level_select.gd::_notification` (Back returns to the title) |
 
 Back never quits the app by itself; see
 [shell-and-save.md](internals/shell-and-save.md#traps).
@@ -81,14 +81,12 @@ signing key and the store assets are in [RELEASE.md](../../RELEASE.md). Presets 
 
 Both Android presets build `arm64-v8a` and `x86_64`, under the ID `cz.tomecek.vlak3d`.
 
-- **Store status:** RELEASE.md records that Google Play rejected a first, debug-signed upload.
-  Whether a later one was accepted is unverified.
-  <!-- unconfirmed: whether the app is live on Google Play; the repo has no record of it -->
+- **Store status:** the app is live on Google Play (verified 2026-12-26 via the owner).
 - **Old local builds contain store files:** the APK and release AAB in `build/` predate the
   `build/*` export filter and hold `build/store/` import files and store-listing translations
   (verified 2026-12-26 via `unzip -l`). Export again before uploading.
-- **Version code:** the Android presets set no version. The local APK has `versionCode` 1 and
-  `versionName` 1.0.0 (verified 2026-12-26 via `aapt dump badging`).
+- **Version:** both Android presets set `version/code` 2 and `version/name` 1.0.1. The packages
+  built before that are version code 1 (verified 2026-12-26 via `aapt` and `bundletool`).
 
 ## Configuration
 
