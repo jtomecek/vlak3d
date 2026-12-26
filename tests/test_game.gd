@@ -155,28 +155,6 @@ func test_finished_fires_exactly_once_on_crash() -> void:
 	g.free()
 
 
-func test_show_pause_after_done_is_a_noop() -> void:
-	# Once the level has ended, the finish overlay is already queued behind a
-	# short delay. Pausing on top of that would stack overlays under a paused
-	# tree with dead buttons underneath - a softlock. This guard must survive
-	# refactors: no overlay added, tree not paused.
-	var ld := TestLevels.bordered()
-	ld.walls[Vector2i(6, 5)] = true
-	var g := _game(ld)
-	g._process(Game.START_DELAY + TrainSim.TICK_SECONDS + EPS)
-	assert_eq(g.sim.phase, TrainSim.Phase.CRASHED)
-	var children_before := g.get_child_count()
-	# g is deliberately not parented into a live tree here. That means if the
-	# `if _done: return` guard were ever dropped, show_pause() would reach
-	# get_tree() on a treeless node and the engine would report a script
-	# error - which run_tests.sh's error net treats as a failed run - rather
-	# than this assertion silently passing. With the guard intact, get_tree()
-	# is never reached and no overlay is added.
-	g.show_pause()
-	assert_eq(g.get_child_count(), children_before, "no pause overlay added after done")
-	g.free()
-
-
 func test_countdown_shows_three_at_level_start() -> void:
 	var g := _game()
 	assert_eq(g.countdown_number(), 3, "countdown must start at 3")
@@ -263,80 +241,3 @@ func test_countdown_length_is_independent_of_difficulty() -> void:
 	assert_eq(original.sim.segments[0], Vector2i(5, 5))
 	relaxed.free()
 	original.free()
-
-
-func test_show_pause_is_idempotent_when_overlay_already_up() -> void:
-	# _notification() (game.gd) routes four distinct lifecycle notifications to
-	# show_pause() - NOTIFICATION_APPLICATION_PAUSED, ..._FOCUS_OUT,
-	# NOTIFICATION_WM_WINDOW_FOCUS_OUT, and ..._GO_BACK_REQUEST - and Android
-	# commonly delivers APPLICATION_FOCUS_OUT and APPLICATION_PAUSED together.
-	# A second show_pause() while one overlay is already up must not create a
-	# second GameOverlay: that orphans the first (unfreed, visible, clickable),
-	# and since "Resume" is a shared method reading the single _pause_overlay
-	# field rather than a per-overlay closure, clicking the stale overlay's
-	# Resume then frees the *newer* overlay via that shared reference, leaving
-	# the stale one stuck on screen permanently.
-	#
-	# g is deliberately not parented into a live tree here (see
-	# test_show_pause_after_done_is_a_noop above) - but unlike that test, a
-	# *running* (non-done) show_pause() call does not stop before get_tree():
-	# it goes on to set get_tree().paused, which on a treeless node is not a
-	# recoverable assertion failure, it hangs the engine outright. So this
-	# cannot drive two real end-to-end show_pause() calls. Instead it seeds
-	# _pause_overlay directly to simulate "an overlay is already up" and
-	# checks that the guard short-circuits before touching the tree or
-	# creating another overlay. That proves the guard condition itself is
-	# correct, but NOT the full real-world sequence (two real notifications
-	# firing back to back) - that would need Game parented into a live
-	# SceneTree, which no test in this file currently does.
-	var g := _game()
-	assert_true(not g._done, "sanity: level still running")
-	var stub := GameOverlay.new()
-	g._pause_overlay = stub
-	var children_before := g.get_child_count()
-	g.show_pause()
-	assert_eq(g.get_child_count(), children_before, "no second overlay added while one is already up")
-	assert_eq(g._pause_overlay, stub, "existing overlay reference must be left untouched")
-	stub.free()
-	g.free()
-
-
-# Stands in for the autoloads, which do not exist in this harness. The save is
-# the real script on a test path, so real progress is never touched.
-class GameWithSave extends Game:
-	var save: Node
-	var session: Node
-
-	func _save() -> Node:
-		return save
-
-	func _session() -> Node:
-		return session
-
-
-func test_win_is_saved_on_the_winning_tick() -> void:
-	# The finish overlay waits 0.8 s; the save must not. Closing the app in
-	# that gap used to lose the win.
-	var path := "user://test_game_save.json"
-	DirAccess.remove_absolute(path)
-	var ld := TestLevels.bordered()
-	ld.items[Vector2i(6, 5)] = "A"
-	var g := GameWithSave.new()
-	g.save = load("res://src/shell/save_data.gd").new()
-	g.save.setup(5, path)
-	g.session = load("res://src/shell/session.gd").new()
-	g.session.level_index = 2
-	g.start_level(ld)
-	g.finished.connect(g._record_result)
-	g._process(Game.START_DELAY)
-	for i in 5:
-		g._process(TrainSim.TICK_SECONDS * 3.0 + EPS)
-	assert_eq(g.sim.phase, TrainSim.Phase.COMPLETE, "level should have completed")
-	var reloaded: Node = load("res://src/shell/save_data.gd").new()
-	reloaded.setup(5, path)
-	assert_eq(reloaded.completed[2], true, "win on disk as soon as the level completes")
-	reloaded.free()
-	g.save.free()
-	g.session.free()
-	g.free()
-	DirAccess.remove_absolute(path)

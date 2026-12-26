@@ -4,7 +4,7 @@ Covers the 3D scene: the maze built by `WorldBuilder`, the gate, and the camera,
 
 Related: [game-loop.md](game-loop.md), [simulation.md](simulation.md), [hud-and-input.md](hud-and-input.md), [level-data.md](level-data.md)
 
-Everything is built in code; `src/game/game.tscn` holds only the root node.
+Everything is built in code; `src/game/` has no scene files.
 
 ## World (`src/game/world_builder.gd`)
 
@@ -33,4 +33,4 @@ Every frame, `TrainView::_process` interpolates between `Game.prev_segments` and
 - **New locomotive parts must be added inside `_build_loco`.** `setup` assigns the layer after it returns; parts added later will show in the cab view.
 - **Keep the clamp in `_sync_wagon_count`.** Without it, every frame after a win reads past the cargo list ([simulation.md](simulation.md)).
 - **Each wall creates its own mesh and material.** Levels have up to 172 walls, so look here first if frames drop.
-- **The crash shake moves the whole `TrainView`**, including the camera. Code that sets its `position` will conflict with the tween in `Game::_on_finished`.
+- **The crash shake moves the whole `TrainView`**, including the camera. Code that sets its `position` will conflict with the tween in `Game::shake`.

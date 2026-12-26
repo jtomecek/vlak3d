@@ -88,7 +88,7 @@ func setup(game: Game) -> void:
 	_pause.custom_minimum_size = PAUSE_SIZE
 	_pause.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_pause.position = _safe_pause_offset()
-	_pause.pressed.connect(func() -> void: _game.show_pause())
+	_pause.pressed.connect(func() -> void: _game.pause_requested.emit())
 	add_child(_pause)  # after catcher, so the button receives taps first
 	# PRESET_CENTER only moves the anchors; the label's top-left would land on
 	# the screen centre and the text would spill down-right. A full-rect

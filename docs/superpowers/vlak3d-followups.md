@@ -4,30 +4,9 @@ Carried out of the task-by-task and whole-branch reviews. Nothing here blocks
 play; the branch merged with 64 tests green and the 50-level fidelity gate
 passing. Ordered roughly by value.
 
-## 1. `Game` reaches into the shell layer (architectural, do this first)
+## 1. `Game` reaches into the shell layer (done)
 
-`src/game/game.gd` pulls the level from `LevelsDb`/`Session`, writes progress via
-`Save`, and drives scene transitions to `res://src/shell/*.tscn`. That inverts
-the intended one-way direction (shell → presentation → sim) and makes `Game` a
-god object: fixed-tick loop, world sync, input, pause UI, crash animation, save
-persistence and scene routing in one file.
-
-It is also the *root cause* of two other symptoms:
-
-- **Circular static typing.** `Game` holds typed refs to `TrainView`/`Hud`, which
-  hold typed refs back to `Game`. This breaks bare autoload identifiers in
-  `game.gd` under the headless test bootstrap — deterministically: 17 script
-  errors and 39 assertions silently skipped.
-- **Two conventions for one operation.** `game.gd` therefore reaches autoloads
-  via `get_node("/root/...")` helpers while `src/shell/*.gd` uses bare
-  identifiers. A contributor copying the wrong one silently reintroduces the
-  breakage.
-
-**Fix:** `Game` already declares a `finished(won)` signal. Have it emit and stop
-there; move save/unlock/scene-routing into a shell-owned controller. That removes
-the shell dependency, the circular typing and the convention split in one change.
-Prefer this over the narrower "extract a read-only context object" — that treats
-the symptom.
+Moved into `src/shell/level_screen.gd`; `tests/test_layers.gd` keeps it that way.
 
 ## 2. `LevelsDb` validates document shape but not per-level shape
 
@@ -38,14 +17,12 @@ mismatch at `LevelData.from_dict` instead of setting `load_error`, so the title
 screen still offers PLAY. Only reachable with a hand-corrupted `levels.json`.
 `tests/test_levels_db.gd` covers the top-level cases and is the place to extend.
 
-## 3. Pause reentrancy is guarded but not fully tested
+## 3. Pause on a real device
 
-`show_pause()` now early-returns on `_done` or an existing `_pause_overlay`, and
-`_resume()` clears the reference. The regression test seeds `_pause_overlay`
-directly rather than driving two real lifecycle notifications, because an
-unparented `Game` cannot call `get_tree()`. The real Android double-notification
-sequence (`APPLICATION_FOCUS_OUT` + `APPLICATION_PAUSED` co-firing) is unverified
-off-device — worth confirming on hardware.
+Losing focus used to pause the game without showing the pause overlay, because
+the engine refuses `add_child()` while delivering that notification. The overlay
+is now built in advance, and `tests/test_level_screen.gd` covers it. The real
+Android sequence is still worth confirming on hardware.
 
 ## 4. Rendering and perf (pull these first if the device test shows frame drops)
 

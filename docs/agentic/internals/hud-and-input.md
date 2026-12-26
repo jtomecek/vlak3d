@@ -10,7 +10,7 @@ Related: [game-loop.md](game-loop.md), [simulation.md](simulation.md), [world-an
 |---|---|
 | Tap or left click | `Hud::_on_touch`: left half turns left, right half turns right, with an edge flash |
 | Left/A, Right/D keys | `Game::_unhandled_input`, no flash |
-| Pause button | `Game::show_pause` |
+| Pause button | Emits `Game.pause_requested`, handled by `LevelScreen::show_pause` |
 
 Both turn paths call `sim.queue_turn` directly, so a new input rule must be added in two places.
 

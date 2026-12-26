@@ -38,15 +38,14 @@ as "covered by the replay".
 
 ## Architecture
 
-Three layers, intended to see only downwards (shell → presentation → sim). The
-simulation depends on nothing above it; the one exception is `src/game/game.gd`,
-which still uses the shell for level choice, saving and scene changes:
+Three layers that see only downwards (shell → presentation → sim), enforced by
+`tests/test_layers.gd`:
 
 | Path | Role |
 |---|---|
 | `src/sim/` | Pure simulation of the 1993 rules. No scene tree, no rendering, no autoloads. `TrainSim` counts *ticks*, not seconds. |
 | `src/game/` | Presentation: 3D world, first-person cab camera, minimap, HUD, PC-speaker sound. Drives the sim only through `load_level()`, `queue_turn()` and `tick()`. |
-| `src/shell/` | Title screen, level select, save data, overlays. |
+| `src/shell/` | Title screen, level select, the level screen that runs a game, save data, overlays. |
 | `tools/` | One-off extractors that decode the original game's data. |
 
 Keeping the simulation time-agnostic is what allows selectable train speeds

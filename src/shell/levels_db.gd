@@ -11,7 +11,7 @@ func _ready() -> void:
 		# tests instantiate this script directly with load(...).new() (see
 		# tests/test_levels_db.gd), and under that path GDScript's compile-time
 		# resolution of bare autoload identifiers is flaky in this headless
-		# harness - the same issue documented on Game._session() et al.
+		# harness.
 		get_node("/root/Save").setup(levels.size())
 
 

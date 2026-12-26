@@ -3,6 +3,7 @@ extends Node3D
 
 signal ticked
 signal finished(won: bool)
+signal pause_requested  # the player pressed the HUD's pause button
 
 const COUNTDOWN_STEPS := 3            # "3", "2", "1"
 const COUNTDOWN_STEP_SECONDS := 0.6   # one line to retune the countdown pace
@@ -18,22 +19,20 @@ var level: LevelData
 # Seconds per grid cell, i.e. how often _process() calls sim.tick(). This is
 # presentation-layer pacing, not simulation state - TrainSim is tick-based and
 # has no notion of wall-clock time. Defaults to TrainSim.TICK_SECONDS (the
-# original 1993 cadence) so callers that skip _ready() - unit tests included -
-# get the historical, well-understood pace unless they opt into something
-# else. _ready() overwrites this from the player's saved difficulty before
-# the level actually starts.
+# original 1993 cadence), so tests get the historical, well-understood pace
+# unless they opt into something else. The owner sets this to the player's
+# chosen speed before calling start_level().
 var tick_seconds := TrainSim.TICK_SECONDS
 var tick_alpha := 0.0
 var prev_segments: Array[Vector2i] = []
 var prev_heading := Vector2i.RIGHT
-var level_number := 1  # 1-based; set from Session.level_index in _ready
+var level_number := 1  # 1-based; set by the owner before start_level()
 
 var _accum := -START_DELAY
 var _world: Node3D
 var _done := false
 var _train_view: TrainView
 var _hud: Hud
-var _pause_overlay: GameOverlay
 var _sfx: Sfx
 
 
@@ -135,46 +134,23 @@ func _sync_world() -> void:
 	_world.get_node("gate").set_open(sim.gate_open)
 
 
-func _notification(what: int) -> void:
-	match what:
-		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, \
-		NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_WM_GO_BACK_REQUEST:
-			show_pause()
+## True once the train has crashed or completed the level.
+func is_over() -> bool:
+	return _done
 
 
-func show_pause() -> void:
-	# Once the level has ended, the finish overlay is already queued behind a
-	# short delay. Pausing now would let that overlay stack on top of the pause
-	# overlay while the tree is paused - it inherits process mode, so its
-	# buttons are dead, and it hides the working ones underneath. Softlock.
-	# Also bail if a pause overlay is already up: _notification() routes four
-	# distinct lifecycle notifications here, and Android commonly delivers
-	# APPLICATION_FOCUS_OUT and APPLICATION_PAUSED together, so this must be
-	# idempotent - a second call must not orphan a second GameOverlay behind
-	# the first (unfreed, visible, and stuck once the first is resumed).
-	if _done or _pause_overlay != null:
-		return
-	get_tree().paused = true
-	_pause_overlay = GameOverlay.make("Paused", {
-		"Resume": _resume,
-		"Level select": func() -> void:
-			if _sfx:
-				_sfx.stop_all()
-			get_tree().paused = false
-			get_tree().change_scene_to_file("res://src/shell/level_select.tscn"),
-	})
-	_pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_pause_overlay)
+## Shakes the cab. For the owner to call after a crash; needs a live tree.
+func shake() -> void:
+	var tw := create_tween()
+	for k in 6:
+		tw.tween_property(_train_view, "position",
+				Vector3(randf_range(-0.12, 0.12), 0.0, randf_range(-0.12, 0.12)), 0.05)
+	tw.tween_property(_train_view, "position", Vector3.ZERO, 0.05)
 
 
-func _resume() -> void:
-	get_tree().paused = false
-	_pause_overlay.queue_free()
-	# Without this, the show_pause() reentrancy guard above would only ever
-	# work once per level: _pause_overlay would keep pointing at a freed node
-	# forever, so every later show_pause() call would see it as "already up"
-	# and silently no-op instead of pausing again.
-	_pause_overlay = null
+func stop_sounds() -> void:
+	if _sfx:
+		_sfx.stop_all()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -184,81 +160,3 @@ func _unhandled_input(event: InputEvent) -> void:
 				sim.queue_turn(TrainSim.TURN_LEFT)
 			KEY_RIGHT, KEY_D:
 				sim.queue_turn(TrainSim.TURN_RIGHT)
-
-
-# Autoloads are looked up via get_node("/root/...") rather than by their bare
-# global identifier. Game has a circular static-type dependency with TrainView
-# and Hud (each holds a typed reference back to the other); under that
-# circularity, referencing an autoload by its bare compiler-injected name makes
-# GDScript's deferred placeholder-script resolution flaky - in the headless
-# test harness it intermittently fails to resolve the identifier on the second
-# and later `Game.new()` calls in a run (reproduced directly: same failure
-# with only _ready() touching `Session`/`LevelsDb`, gone once resolved via
-# get_node() instead). Looking the singletons up by path sidesteps that
-# compile-time identifier resolution entirely and is exercised in production
-# too, since Game is only ever entered via the real scene tree where the
-# autoloads are always present under /root.
-func _session() -> Node:
-	return get_node("/root/Session")
-
-
-func _levels_db() -> Node:
-	return get_node("/root/LevelsDb")
-
-
-func _save() -> Node:
-	return get_node("/root/Save")
-
-
-func _ready() -> void:
-	level_number = _session().level_index + 1
-	# Read once, when the level starts - see the tick_seconds field comment.
-	# Save is a Node autoload (not something start_level() can reach on its
-	# own; start_level() is also called directly by tests with no live
-	# SceneTree), so the difficulty lookup happens here in _ready() rather
-	# than inside start_level() itself.
-	tick_seconds = Difficulty.seconds_per_cell(_save().difficulty_index)
-	start_level(_levels_db().get_level(_session().level_index))
-	finished.connect(_record_result)
-	finished.connect(_on_finished)
-
-
-# Separate from _on_finished() so the win reaches disk on the winning tick: the
-# app may be closed during the pause before the finish overlay appears.
-func _record_result(won: bool) -> void:
-	if won:
-		_save().mark_complete(_session().level_index)
-
-
-func _on_finished(won: bool) -> void:
-	if not won:
-		var tw := create_tween()
-		for k in 6:
-			tw.tween_property(_train_view, "position",
-					Vector3(randf_range(-0.12, 0.12), 0.0, randf_range(-0.12, 0.12)), 0.05)
-		tw.tween_property(_train_view, "position", Vector3.ZERO, 0.05)
-	await get_tree().create_timer(0.8).timeout
-	if won:
-		var actions := {}
-		if _session().level_index + 1 < _levels_db().count():
-			actions["Next level"] = func() -> void:
-				if _sfx:
-					_sfx.stop_all()
-				_session().level_index += 1
-				get_tree().reload_current_scene()
-		actions["Level select"] = func() -> void:
-			if _sfx:
-				_sfx.stop_all()
-			get_tree().change_scene_to_file("res://src/shell/level_select.tscn")
-		add_child(GameOverlay.make("Level %d complete!" % level_number, actions))
-	else:
-		add_child(GameOverlay.make("Crashed!", {
-			"Restart": func() -> void:
-				if _sfx:
-					_sfx.stop_all()
-				get_tree().reload_current_scene(),
-			"Level select": func() -> void:
-				if _sfx:
-					_sfx.stop_all()
-				get_tree().change_scene_to_file("res://src/shell/level_select.tscn"),
-		}))

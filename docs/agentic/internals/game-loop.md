@@ -1,16 +1,16 @@
 # Game loop
 
-Covers `src/game/game.gd` (`Game`): tick timing, countdown, pause, and what happens when a level ends.
+Covers `src/game/game.gd` (`Game`): tick timing and countdown; and `src/shell/level_screen.gd` (`LevelScreen`): pause and what happens when a level ends.
 
 Related: [simulation.md](simulation.md), [world-and-train.md](world-and-train.md), [hud-and-input.md](hud-and-input.md), [audio.md](audio.md), [shell-and-save.md](shell-and-save.md), [flows/play-a-level.md](flows/play-a-level.md)
 
-`Game` is the root of `src/game/game.tscn`. It owns the `TrainSim` and creates the world, train view, HUD and sound in code. It also reads and writes shell state (`Session`, `LevelsDb`, `Save`) and changes scenes, which breaks the intended layering; see [../ARCHITECTURE.md](../ARCHITECTURE.md#layers-as-they-are-today).
+`LevelScreen` is the root of `src/shell/level_screen.tscn`. Its `_start` creates a `Game`, gives it the level number, speed and level, and listens to `finished` and `pause_requested`. `Game` owns the `TrainSim` and creates the world, train view, HUD and sound in code. It knows nothing about the shell.
 
 ## Timing
 
 | Name | Value | Role |
 |---|---|---|
-| `tick_seconds` | From the chosen difficulty | Seconds per cell; read once in `_ready` |
+| `tick_seconds` | Set by `LevelScreen` from the chosen difficulty | Seconds per cell |
 | `START_DELAY` | `COUNTDOWN_STEPS` x `COUNTDOWN_STEP_SECONDS` | Countdown, independent of difficulty |
 | `_accum` | Starts at `-START_DELAY` | Accumulated time; the first tick fires at `START_DELAY + tick_seconds` |
 | `tick_alpha` | 0 to 1 | Progress through the current tick; the train view interpolates with it |
@@ -26,18 +26,19 @@ Related: [simulation.md](simulation.md), [world-and-train.md](world-and-train.md
 
 ## Pause
 
-`_notification` calls `show_pause` on app pause, focus loss (application or window) and Android Back. `show_pause` does nothing when the level is over or a pause overlay exists. The overlay runs with `PROCESS_MODE_ALWAYS`, because the rest of the tree is paused.
+`LevelScreen::_notification` calls `show_pause` on app pause, focus loss (application or window) and Android Back; the HUD button reaches it through `pause_requested`. `show_pause` does nothing when the level is over. It pauses the tree and shows an overlay that `_start` built hidden; `_resume` hides it again. The overlay runs with `PROCESS_MODE_ALWAYS`, because the rest of the tree is paused.
 
 ## Level end
 
-`_ready` connects two handlers to `finished`. `_record_result` saves a win at once. `_on_finished` shakes the train view on a crash, waits 0.8 s, then adds a `GameOverlay`. Restart and Next level reload the scene; they do not call `start_level` again.
+`LevelScreen::_on_finished` saves a win at once. `_show_result_after_pause` then shakes the cab on a crash, waits `RESULT_DELAY` (0.8 s) and adds a `GameOverlay`. Restart and Next level reload the scene; they do not call `start_level` again.
 
 ## Traps
 
-- **Keep both guards in `show_pause`.** Without `_done`, the finish overlay appears in a paused tree with dead buttons. Without the `_pause_overlay` check, Android's paired notifications stack two overlays. `_resume` must keep setting `_pause_overlay` to `null`, or pause works only once.
-- **Unpause before leaving the scene.** The Level select button in the pause overlay sets `paused = false` before changing scene.
-- **Keep the save out of `_on_finished`.** Anything after its 0.8 s wait is lost if the app closes in that gap.
-- **Back does nothing once the level is over**, because `show_pause` returns early on `_done`.
-- **Use `get_node("/root/...")` for autoloads in this file**, through `_session`, `_levels_db` and `_save`. `Game`, `TrainView` and `Hud` refer to each other's types, and bare autoload names then fail to resolve in the headless tests. The shell screens (`title.gd`, `level_select.gd`) do use bare names; do not copy that here.
-- **Tests call `start_level` without `_ready`.** Anything that needs autoloads or a live tree belongs in `_ready`. `start_level` must also stay safe to call twice.
+- **Never create the pause overlay inside `show_pause`.** The engine reports lost focus and Back through `propagate_notification`, and a node refuses `add_child` while that runs. Version 1.0.0 did this, so the game paused with no overlay and could not be resumed.
+- **Keep the `is_over` guard in `show_pause`.** Without it, the finish overlay appears in a paused tree with dead buttons.
+- **Unpause before leaving the scene.** `_to_level_select` does it before changing scene.
+- **Save before the 0.8 s wait.** Anything after it is lost if the app closes in that gap.
+- **Back does nothing once the level is over**, because `show_pause` returns early on `is_over`.
+- **Keep the autoload lookups in `LevelScreen`** (`_session`, `_levels_db`, `_save`). They use `get_node("/root/...")`, and the tests override them.
+- **Tests call `start_level` without a live tree.** Anything that needs the tree belongs in `LevelScreen`, or in a method it calls, such as `Game::shake`. `start_level` must also stay safe to call twice.
 - **`_sync_world` finds items by node name** (`item_<x>_<y>`) and the gate by the name `gate`. Renaming them in `WorldBuilder` breaks it.

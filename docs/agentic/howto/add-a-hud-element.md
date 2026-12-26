@@ -61,9 +61,9 @@ Rule numbers are from [ARCHITECTURE.md](../ARCHITECTURE.md#hard-rules).
 
 - [ ] `./run_tests.sh` exits 0 (rule 2).
 - [ ] The element does not write sim state, except through `queue_turn()` (rule 7).
-- [ ] Any autoload is reached with `get_node("/root/...")` (rule 8).
+- [ ] It uses nothing from `src/shell/`, autoloads included (rule 21).
 - [ ] One tap still queues one turn, through `Hud.accepts_tap()` (rule 10).
 - [ ] A tap on or near the pause button, or your new button, does not steer (rule 11).
-- [ ] If it can pause: `show_pause()` and `_resume()` keep their guards (rule 12).
+- [ ] If it can pause, it emits `Game.pause_requested` (rule 12).
 - [ ] [building-blocks.md](../building-blocks.md) was checked before adding a helper (rule 20).
 - [ ] [hud-and-input.md](../internals/hud-and-input.md) lists the element (rule 19).

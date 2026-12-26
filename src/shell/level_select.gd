@@ -46,7 +46,7 @@ func _ready() -> void:
 		var idx := i
 		b.pressed.connect(func() -> void:
 			Session.level_index = idx
-			get_tree().change_scene_to_file("res://src/game/game.tscn"))
+			get_tree().change_scene_to_file("res://src/shell/level_screen.tscn"))
 		grid.add_child(b)
 
 	var back := Button.new()

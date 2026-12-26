@@ -18,7 +18,7 @@ What to reuse instead of writing a second copy. Layers and hard rules are in
 - **`TrainView._material`, `_add_box`, `_add_wheel`** (`src/game/train_view.gd`): build train parts from shared unit meshes and materials. The material cache looks up by `key` alone, so a new colour needs a new key.
 - **`TrainView.yaw_for`** (`src/game/train_view.gd`): convert a grid heading to a rotation; forward is -Z.
 - **`TrainView._set_layer_recursive`** (`src/game/train_view.gd`): move a whole assembly to one visual layer, so a camera can hide it.
-- **`Game.ticked` and `Game.finished`** (`src/game/game.gd`): signals for reacting to each tick or to the end of a level.
+- **`Game.ticked`, `Game.finished` and `Game.pause_requested`** (`src/game/game.gd`): signals for reacting to each tick, the end of a level, or the pause button.
 - **`Game.countdown_number`** (`src/game/game.gd`): the 3-2-1 number before the start, 0 once it is over.
 
 ## HUD and input
@@ -36,7 +36,7 @@ What to reuse instead of writing a second copy. Layers and hard rules are in
 
 ## Shell
 
-- **`GameOverlay.make`** (`src/shell/overlay.gd`): a dimmed message with buttons, from a dictionary of label to `Callable`. When the tree is paused, set `process_mode` to `PROCESS_MODE_ALWAYS`, as `Game.show_pause` does.
+- **`GameOverlay.make`** (`src/shell/overlay.gd`): a dimmed message with buttons, from a dictionary of label to `Callable`. When the tree is paused, set `process_mode` to `PROCESS_MODE_ALWAYS`, as `LevelScreen._start` does.
 - **`Save`** (`src/shell/save_data.gd`, autoload): completed levels, unlocking and speed; `mark_complete()` and `set_difficulty()` write the file.
 - **`LevelsDb`** (`src/shell/levels_db.gd`, autoload): the validated levels by 0-based index; check `load_error` first.
 - **`Session`** (`src/shell/session.gd`, autoload): the selected level index, kept across scene changes.
